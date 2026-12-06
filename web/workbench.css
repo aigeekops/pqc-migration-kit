@@ -449,7 +449,6 @@ select {
   border-radius: 9px;
   overflow-wrap: anywhere;
 }
-.result-description,
 .entry p,
 .capture > p {
   margin: 0.45rem 0;

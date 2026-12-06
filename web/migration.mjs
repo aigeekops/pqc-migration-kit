@@ -54,56 +54,139 @@ export const migrationTasks = {
   bucket: {
     title: '抽查一个已有对象', owner: 'S3 对象与版本',
     goal: '从 HeadObject 读到该版本的加密方式。',
-    first: '从目标桶选一个有代表性的已有对象，读取 HeadObject。已开启版本控制时指定需要核对的版本。',
+    steps: [
+      '从目标桶选一个有代表性的已有对象，例如一份需要恢复的备份。',
+      '运行 HeadObject，核对 ServerSideEncryption 或 SSECustomerAlgorithm。已开启版本控制时，指定要查的版本。'
+    ],
     verify: '把对象版本和返回的服务端加密字段记入清单，并与新写入对象的默认配置分别留档。'
+  },
+  bucketUnknown: {
+    title: '重新读取桶的默认加密配置', owner: 'S3 桶的默认加密配置',
+    goal: '在 GetBucketEncryption 中确认新对象使用的默认模式。',
+    steps: [
+      '在对应账户和区域对这个桶运行 GetBucketEncryption。',
+      '保留 Rules 中的 SSEAlgorithm。确认默认模式后，再抽查代表性的已有对象。'
+    ],
+    verify: '新采集的默认配置可识别，并能对应到同一个桶。'
+  },
+  objectMissing: {
+    title: '重新读取这个对象的加密字段', owner: 'S3 对象与版本',
+    goal: '同一版本返回可识别的服务端加密方式。',
+    steps: [
+      '核对桶名、对象名和需要检查的版本。对该版本运行 HeadObject。',
+      '把返回的 ServerSideEncryption 或 SSECustomerAlgorithm 字段连同版本重新导入。'
+    ],
+    verify: '报告能识别存储加密方式。若字段仍缺失，请核对权限、请求和存储方的返回说明。'
   },
   objectKms: {
     title: '核对对象引用的 KMS 密钥', owner: '对象元数据与 KMS 密钥',
     goal: '对象的密钥 ID 与 DescribeKey 记录一致。',
-    first: '从 HeadObject 取 SSEKMSKeyId，用该标识查 DescribeKey，对照账户、区域和密钥类型。',
+    steps: [
+      '从该对象版本的 HeadObject 取 SSEKMSKeyId。字段缺失时，重新采集该版本的元数据。',
+      '在对应账户和区域按此标识读取 DescribeKey，查看 KeySpec、KeyUsage 和 KeyState。'
+    ],
     verify: '同一对象版本的加密模式、密钥标识和对应密钥元数据能够相互核对。'
   },
   objectOther: {
     title: '核对上传时的加密方式', owner: '对象存储与应用上传代码',
     goal: '能区分对象存储加密和应用上传前的加密。',
-    first: '按对象版本留存服务端加密字段，核对应用是否在上传前另做密钥包装或客户端加密。',
+    steps: [
+      '按对象版本留存 HeadObject 中的服务端加密字段。',
+      '检查上传代码和应用的密钥配置，确认上传前是否另做密钥包装或客户端加密。'
+    ],
     verify: '能分别指出存储服务和上传应用各用了哪一层加密，未知字段保留待核对。'
   },
   rsaWrap: {
     title: '找出调用 RSA 密钥的应用', owner: '应用的数据密钥包装代码',
     goal: '调用记录能说明该应用是否用 RSA 包装数据密钥。',
-    first: '按密钥标识核对应用配置和使用记录，确认是否有应用使用它包装数据密钥，再设计测试环境迁移。',
+    steps: [
+      '用 DescribeKey 的 KeyId 或 ARN 查询应用配置和使用记录，找出调用组件。',
+      '确认调用是否用于包装数据密钥。若需要迁移，先在测试环境读一份旧数据，再按目标机制写入一份新数据。'
+    ],
     verify: '能定位调用组件和用途。若改动包装机制，验证旧数据仍可读、新数据按目标机制写入。'
   },
   keyUse: {
     title: '核对密钥的实际调用', owner: 'KMS 调用方与对应数据或签名流程',
     goal: '调用记录能对应到这把密钥和具体操作。',
-    first: '用密钥标识核对应用配置和使用记录，把具体调用映射到对应的对象、签名或封装流程。',
+    steps: [
+      '从 DescribeKey 保留 KeyId 或 ARN、KeySpec 和 KeyUsage。',
+      '用密钥标识查应用配置和使用记录，找到具体调用与对应的数据、签名或封装流程。'
+    ],
     verify: '留下一份可追溯的调用记录，明确允许的用途和实际执行的操作。'
+  },
+  keyUnavailable: {
+    title: '确认受影响的调用和恢复路径', owner: 'KMS 配置与调用方',
+    goal: '查清依赖范围，验证恢复后的实际调用。',
+    steps: [
+      '在所属账户和区域重新获取 DescribeKey，核对 KeyState。',
+      '用密钥标识找出受影响的对象、备份和调用方。联系密钥维护人确认恢复办法。',
+      '选择一个受影响的调用，在测试环境核对恢复后的读取、解封装或签名结果。'
+    ],
+    verify: '记录最新密钥状态、受影响的资源和实际恢复结果。'
   },
   bitcoinHistory: {
     title: '用已花费输出复测对账', owner: '支付集成与订单对账',
     goal: '订单准确匹配已花费的收款输出。',
-    first: '将真实订单的收款地址或 TXID 和输出编号对应起来。已确认花费的历史输出可用来测试对账逻辑。',
+    steps: [
+      '从订单后台查收款地址和金额，用 TXID 与输出编号定位收款输出。',
+      '把这笔已确认花费的输出用作历史对账用例。记录输出脚本、公钥可见性和花费状态。'
+    ],
     verify: '订单能准确匹配自己的输出，历史公钥信息和当前花费状态在记录中分别呈现。'
   },
   bitcoinCheck: {
     title: '用订单定位收款输出', owner: '支付集成、钱包或托管服务',
     goal: '交易 ID、输出编号和花费状态都与订单对应。',
-    first: '用订单记录核对收款地址和输出编号，补齐花费状态。需要升级签名时，再核对钱包或托管方支持的协议。',
+    steps: [
+      '在订单后台找到交易 ID、收款地址和金额。用地址和金额区分收款与找零。',
+      '用 TXID:输出编号重新查询，记录该输出的脚本、确认状态和花费状态。需要升级签名时，核对钱包或托管方支持的协议。'
+    ],
     verify: '订单、具体输出和确认状态能够对应。钱包升级涉及收付逻辑时，先在测试网络验证。'
+  },
+  bitcoinSpend: {
+    title: '补查收款输出的确认与花费状态', owner: '订单后台与主网索引',
+    goal: '同一输出有可复查的确认结果和花费状态。',
+    steps: [
+      '从订单后台取 TXID 和输出编号，并用收款地址或金额核对归属。',
+      '用 TXID:输出编号复查主网记录。交易或花费待确认时，等确认后再查。',
+      '索引仍缺记录时，在钱包或另一个主网索引中核对同一输出。'
+    ],
+    verify: '保留输出编号、读取时间、索引来源和确认及花费状态。无法取得的状态标为待核对。'
+  },
+  bitcoinExposed: {
+    title: '确认收款归属，核对钱包迁移方案', owner: '订单后台与钱包或托管服务',
+    goal: '同一输出与订单匹配，受支持的方案通过测试网收款与对账。',
+    steps: [
+      '用订单后台的地址、金额和输出编号确认这笔款属于项目。',
+      '向钱包或托管维护方确认当前签名方式及其支持的迁移路径。',
+      '有可用方案后，在测试网络走一遍收款与对账，记录实际使用的签名和脚本。'
+    ],
+    verify: '订单与指定输出一致。留存支持情况，以及采用新方案时的测试网验收结果。'
+  },
+  certMaterial: {
+    title: '从实际入口重新获取证书', owner: '部署证书的域名或服务',
+    goal: '入口出示预期证书，目标客户端通过域名和证书链校验。',
+    steps: [
+      '从部署配置找到这张证书对应的域名或服务，用目标客户端连接并导出入口出示的证书。',
+      '用相同的 SHA-256 指纹格式比较两份证书。若证书已轮换，记录入口正在使用的证书及续期负责人。',
+      '需要迁移算法时，向签发方确认支持的方案，在测试域名签发新证书并用目标客户端复测。'
+    ],
+    verify: '记录实测证书指纹、客户端版本和校验结果。'
   },
   localKey: {
     title: '在部署配置中匹配这把公钥', owner: '实际使用该公钥或证书的服务',
-    goal: '实际服务使用的公钥与这份材料一致。',
-    first: '从部署配置确认绑定的域名、服务或签名流程，并记录维护和轮换负责人。',
-    verify: '能用部署记录或实际连接证明该组件确实使用了这份公开材料。'
+    goal: '公钥指纹匹配，依赖它的操作能完成。',
+    steps: [
+      '从部署配置找到使用这把公钥的服务，确认它用于认证、签名、密钥协商还是封装。',
+      '用服务支持的同一种指纹格式比较实际部署的公钥与这份材料，记录算法和轮换负责人。',
+      '需要轮换时，在测试环境部署服务支持的目标公钥。用实际客户端重跑依赖它的操作。'
+    ],
+    verify: '保留公钥指纹比对和实际操作的成功记录。'
   }
 };
 
 export function localCheck(report, domain) {
   const guide = report.guide;
-  if (guide === 'bucket' || guide === 'objectOther') return {
+  if (['bucket', 'objectOther', 'objectMissing'].includes(guide)) return {
     label: '读取对象元数据', command: "aws s3api head-object --bucket 'YOUR_BUCKET' --key 'OBJECT_KEY'",
     note: '替换为自己项目的桶和对象。检查特定版本时再传入 --version-id。', url: 'https://docs.aws.amazon.com/cli/latest/reference/s3api/head-object.html'
   };
@@ -139,8 +222,12 @@ export function localCheck(report, domain) {
 export function migrationText(report, scope, check = null, locale = 'zh') {
   const t = value => translate(value,locale);
   const task = migrationTasks[report.guide];
-  return [t(task.title), t('范围') + '  ' + t(scope), t('观察') + '  ' + t(report.title) + (locale === 'en' ? '. ' : '。') + t(report.detail),
-    t('修改位置') + '  ' + t(task.owner), t('第一步') + '  ' + t(task.first), t('验收') + '  ' + t(task.verify),
-    check ? check.command : '', check ? t(check.note) : '', t('规则') + '  v' + catalog.version + ' · ' + catalog.reviewedOn,
+  const steps = task.steps
+    ? [t('操作步骤'), ...task.steps.map((step, index) => `${index + 1}. ${t(step)}`)]
+    : [t('第一步') + '  ' + t(task.first)];
+  return [t(report.title), t('范围') + '  ' + t(scope), t('观察') + '  ' + t(report.detail),
+    report.note ? t(report.note) : '', t('处理') + '  ' + t(task.title), t('修改位置') + '  ' + t(task.owner),
+    ...steps, ...(check ? [t(check.label), check.command, t(check.note), check.url] : []),
+    t('验收') + '  ' + t(task.goal), t(task.verify), t('规则') + '  v' + catalog.version + ' · ' + catalog.reviewedOn,
     report.link ? t('依据') + '  ' + report.link[1] : ''].filter(Boolean).join('\n');
 }

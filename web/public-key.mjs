@@ -228,9 +228,9 @@ export function inspectPublicKey(input) {
   }
   return {
     facts: { kind: 'material', leaf: Boolean(first.signature), key: first.key.name, signature: first.signature?.name },
-    guide: 'localKey', taskScope: '本地公开材料 · ' + first.key.name,
+    guide: first.signature ? 'certMaterial' : 'localKey', taskScope: '本地公开材料 · ' + first.key.name,
     state: postQuantum ? ['发现后量子签名算法', 'good'] : ['本地读取', 'blue'],
-    title: first.signature ? '证书公钥 · ' + name : name + ' · ' + family,
+    title: first.signature ? (entries.length > 1 ? '首张证书公钥 · ' : '证书公钥 · ') + name : name + ' · ' + family,
     detail, rows,
     groups: entries.length > 1 ? [{ title: `输入的证书 · ${entries.length} 张`, records: entries.map((entry, index) => [
       `证书 ${index + 1}`, `公钥 ${entry.key.name} · 签发算法 ${entry.signature.name}`, `截至 ${formatTime(entry.validTo)}`

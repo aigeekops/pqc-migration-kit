@@ -38,14 +38,18 @@ export function copyControl(label, getText) {
 export function taskSummary(task, ...controls) {
   const row = element('div', null, 'task-summary');
   const text = element('div');
-  const goal = element('p', null, 'task-goal');
-  goal.append(element('strong', '验收'), element('span', task.goal));
-  text.append(element('h4', task.title), goal);
+  text.append(actionLine('处理', task.title), actionLine('验收', task.goal));
   row.append(text);
   if (controls.length) {
     const actions = element('div', null, 'task-actions');
     actions.append(...controls);
     row.append(actions);
   }
+  return row;
+}
+
+export function actionLine(label, value) {
+  const row = element('p', null, 'migration-step-meta');
+  row.append(element('strong', label), element('span', value));
   return row;
 }

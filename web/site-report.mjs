@@ -1,6 +1,6 @@
 import { writeText, writeAttribute, optionLabel } from './language-ui.mjs';
 import { translate, verbatim, message } from './i18n.mjs';
-import { copyControl, element as el } from './result-view.mjs';
+import { actionLine, copyControl, element as el } from './result-view.mjs';
 import { describeTls, describeSiteIdentity, formatTime } from './evidence.mjs';
 import { migrationTasks, localCheck } from './migration.mjs';
 import { sampleDomain } from './site-route.mjs';
@@ -387,13 +387,11 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, retry }) 
     li.dataset.tone = step.state[1];
     const title = el('div', null, 'migration-step-title'),
       state = el('span', step.state[0], 'state'),
-      change = el('p', null, 'migration-step-meta'),
-      action = el('span'),
-      verify = el('p', null, 'migration-step-meta');
+      change = actionLine('处理'),
+      action = change.lastElementChild,
+      verify = actionLine('验收', step.goal);
     state.dataset.tone = step.state[1];
     title.append(el('h4', step.finding), state);
-    change.append(el('strong', '处理'), action);
-    verify.append(el('strong', '验收'), el('span', step.goal));
     li.append(title);
     const sources = el('div', null, 'stack-links upgrade-sources');
     const showActions = () => {

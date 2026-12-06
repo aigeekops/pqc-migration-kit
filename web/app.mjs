@@ -1,4 +1,4 @@
-import { writeText } from './language-ui.mjs';
+import { writeAttribute, writeText } from './language-ui.mjs';
 import { websiteProbeRequest } from './probe-config.mjs';
 import { language, translate, verbatim } from './i18n.mjs';
 import { copyControl, element, taskSummary } from './result-view.mjs';
@@ -49,7 +49,7 @@ function recordsGroup(group) {
 }
 
 
-function render(id, report, scope = report.taskScope, domain = '', options) {
+function render(id, report, scope, options) {
   const content = document.createDocumentFragment();
   const meta = element('div', undefined, 'result-meta');
   const state = element('span', report.state[0], 'state');
@@ -57,7 +57,13 @@ function render(id, report, scope = report.taskScope, domain = '', options) {
   meta.append(state);
   if (options?.sample) meta.append(element('span', '演示样例', 'sample-label'));
   content.append(meta, element('h3', report.title, 'result-title'));
-  if (report.detail) content.append(element('p', report.detail, 'result-description'));
+  if (report.summary) content.append(element('p', report.summary, 'finding-note'));
+  const task = migrationTasks[report.guide];
+  const check = localCheck(report);
+  const checklist = copyControl('复制升级清单', () => migrationText(report, scope, check, language));
+  if (!options?.sample && report.includesIdentifier)
+    writeAttribute(checklist.querySelector('button'), 'title', '清单含本次报告的对象标识');
+  content.append(taskSummary(task, checklist));
   if (report.rows?.length) {
     const fields = element('dl', undefined, 'evidence-list readable-facts');
     for (const [label, value] of report.rows) {
@@ -68,15 +74,6 @@ function render(id, report, scope = report.taskScope, domain = '', options) {
       fields.append(row);
     }
     if (fields.childElementCount) content.append(fields);
-  }
-  const task = migrationTasks[report.guide];
-  if (task) {
-    const check = localCheck(report, domain);
-    const actions = [];
-    if (check) actions.push(copyControl('复制 AWS CLI 命令', () => check.command));
-    if (!options?.sample)
-      actions.push(copyControl('复制含原始对象的任务', () => migrationText(report, scope, check, language)));
-    content.append(element('h3', '下一步', 'action-heading'), taskSummary(task, ...actions));
   }
   for (const group of report.groups ?? []) content.append(recordsGroup(group));
   if (report.link) {
@@ -274,7 +271,9 @@ function queryBitcoin(target, filter, order, sample = false) {
   return run('bitcoin', async signal => {
     const report = await ledgerReport(target, filter, order, signal);
     if (sample) report.observation.sample = true;
-    return () => render('bitcoin-result', report, report.taskScope, '', report.observation);
+    const scope = locale => (sample ? translate('演示样例', locale) + ' · ' : '') +
+      translate(report.taskScope, locale);
+    return () => render('bitcoin-result', report, scope, report.observation);
   }, text => message('bitcoin-result', text));
 }
 
@@ -381,7 +380,7 @@ function bindLocal(formId, inputId, resultId, inspect, collect) {
       const scope = locale => (isSample ? translate('演示样例', locale) + ' · ' : '') +
         translate(report.displayScope || report.taskScope, locale);
       const options = collect(input.value,Boolean(input.dataset.sample));
-      render(resultId, report, scope, '', options);
+      render(resultId, report, scope, options);
     } catch (error) { message(resultId, error.message); }
   });
 }

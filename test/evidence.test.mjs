@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { migrationText } from '../web/migration.mjs';
+import { localCheck, migrationText } from '../web/migration.mjs';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { rootCertificates } from 'node:tls';
@@ -66,7 +66,12 @@ test('missing certificate or trust stays unverified', () => {
 test('S3 bucket default does not make a claim about existing objects', () => {
   const report = inspectStorage(JSON.stringify({ ServerSideEncryptionConfiguration: { Rules: [{ ApplyServerSideEncryptionByDefault: { SSEAlgorithm: 'AES256' } }] } }));
   assert.equal(report.state[0], '桶默认配置');
+  assert.equal(report.title, '新对象默认使用 SSE-S3');
   assert.match(report.detail, /HeadObject/);
+  const checklist = migrationText(report, report.taskScope, localCheck(report), 'en');
+  assert.match(checklist, /1\. Select a representative existing object/);
+  assert.match(checklist, /aws s3api head-object/);
+  assert.match(checklist, /Acceptance/);
 });
 test('HeadObject describes the exact object and version', () => {
   const report = inspectStorage(JSON.stringify({ ServerSideEncryption: 'aws:kms', VersionId: 'v7', SSEKMSKeyId: 'alias/local' }));
@@ -74,14 +79,20 @@ test('HeadObject describes the exact object and version', () => {
   assert.equal(field(report, '对象版本'), 'v7');
   assert.match(report.detail, /对称/);
   assert.match(inspectStorage('{"SSECustomerAlgorithm":"AES256"}').title, /SSE-C/);
-  assert.match(inspectStorage('{"ContentLength":17}').state[0], /待核对/);
+  const incomplete = inspectStorage('{"ContentLength":17}');
+  assert.match(incomplete.state[0], /待核对/);
+  assert.equal(incomplete.guide, 'objectMissing');
 });
 test('DescribeKey describes capability and preserves the KMS use', () => {
   const key = spec => JSON.stringify({ KeyMetadata: spec });
   const rsa = inspectStorage(key({ KeySpec: 'RSA_3072', KeyUsage: 'ENCRYPT_DECRYPT' }));
   assert.equal(rsa.state[0], '密钥能力');
+  assert.match(rsa.title, /可用于加解密/);
   assert.match(rsa.detail, /使用记录/);
   assert.match(inspectStorage(key({ KeySpec: 'ML_KEM_768', KeyUsage: 'ENCAPSULATE_DECAPSULATE' })).detail, /支持 ML-KEM/);
+  const disabled = inspectStorage(key({ KeySpec: 'RSA_3072', KeyUsage: 'ENCRYPT_DECRYPT', KeyState: 'Disabled' }));
+  assert.match(disabled.title, /已禁用/);
+  assert.equal(disabled.guide, 'keyUnavailable');
 });
 test('different storage evidence types cannot be silently joined', () => {
   assert.throws(() => inspectStorage('{"ServerSideEncryption":"aws:kms","KeyMetadata":{"KeySpec":"RSA_3072","KeyUsage":"ENCRYPT_DECRYPT"}}'), /混合/);
@@ -89,6 +100,9 @@ test('different storage evidence types cannot be silently joined', () => {
 });
 test('PEM certificates, SPKI public keys and OpenSSH are usable locally', () => {
   assert.match(inspectPublicKey(rootCertificates[0]).title, /证书/);
+  const bundle = inspectPublicKey(rootCertificates.slice(0, 2).join('\n'));
+  assert.match(bundle.title, /首张证书公钥/);
+  assert.equal(bundle.guide, 'certMaterial');
   const key = generateKeyPairSync('ed25519');
   assert.equal(field(inspectPublicKey(key.publicKey.export({ format: 'pem', type: 'spki' })), '公钥算法'), 'Ed25519');
   assert.equal(field(inspectPublicKey('ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINdamAGCsQq31Uv+08lkBzoO4XLz2qYjJa8CGmj3B1Ea'), '公钥算法'), 'Ed25519');
@@ -118,18 +132,19 @@ test('raw IDs, outpoints, localized explorer URLs and address URLs resolve preci
 test('block 170 historical P2PK outputs are spent, with no current exposure percentage', () => {
   const report = describeTransaction(target, block170, [spent(92240), spent(181)]);
   assert.match(report.title, /2 个输出直接公开公钥/);
-  assert.match(report.detail, /当前无未花费输出/);
+  assert.match(report.detail('zh'), /当前无未花费输出/);
   assert.match(report.groups[0].records[0][2], /92,240/);
   assert.doesNotMatch(JSON.stringify(report), /%|得分/);
 });
 test('partial and pending spend records remain distinct from unspent', () => {
   const unavailable = describeTransaction(target, block170, null);
-  assert.match(unavailable.detail, /状态未知 2/);
-  assert.doesNotMatch(unavailable.detail, /未花费/);
+  assert.match(unavailable.detail('zh'), /状态未知 2/);
+  assert.doesNotMatch(unavailable.detail('zh'), /未花费/);
   const pending = describeTransaction(target, block170, [{ spent: true, status: { confirmed: false } }, { spent: false }]);
-  assert.match(pending.detail, /待确认 1/);
-  assert.match(pending.detail, /未花费 1/);
-  assert.match(describeTransaction(target, block170, [{ spent: false }]).detail, /状态未知 2/);
+  assert.match(pending.detail('zh'), /待确认 1/);
+  assert.match(pending.detail('zh'), /未花费 1/);
+  assert.match(pending.detail('en'), /Unspent in the index: 1 · Pending spends: 1/);
+  assert.match(describeTransaction(target, block170, [{ spent: false }]).detail('zh'), /状态未知 2/);
 });
 test('payment address and vout select exact outputs without merchant attribution', () => {
   const tx = { ...block170, vout: [
@@ -141,7 +156,7 @@ test('payment address and vout select exact outputs without merchant attribution
   assert.deepEqual(selected.groups[0].records.map(row => row[0]), ['输出 #0 · P2PKH', '输出 #3 · P2SH']);
   assert.doesNotMatch(selected.title, /直接公开/);
   assert.match(describeTransaction({ ...target, output: 1 }, tx, outspends).title, /1 个输出直接公开/);
-  assert.match(describeTransaction({ ...target, output: 2 }, tx, outspends).detail, /不可花费/);
+  assert.match(describeTransaction({ ...target, output: 2 }, tx, outspends).detail('zh'), /不可花费/);
   assert.throws(() => describeTransaction({ ...target, output: 1 }, tx, outspends, address), /没有输出/);
   assert.throws(() => describeTransaction({ ...target, output: 8 }, tx, outspends), /没有编号/);
   assert.throws(() => describeTransaction(target, { ...tx, txid: 'deadbeef' }, outspends), /不符/);
@@ -155,6 +170,7 @@ test('address history checks the selected previous output and an actual public k
   const none = describeAddress(recipient, record, [transaction(change, ['sig', key]), transaction(recipient, ['sig', 'not-a-key'])]);
   assert.match(none.title, /尚未取得/);
   assert.equal(field(none, '已确认链上的未花费输出'), '3 个');
+  assert.match(none.detail('en'), /Unspent outputs on the confirmed chain: 3\. This address encodes a public key hash\./);
   assert.match(describeAddress(recipient, record, [transaction(recipient, ['sig', key])]).title, /已确认花费中读到/);
   assert.throws(() => describeAddress(change, stats, []), /不符/);
 });
@@ -170,7 +186,7 @@ test('genesis coinbase displays its historical public key and its unspendability
     vout: [{ scriptpubkey_type: 'p2pk' }] };
   const report = describeTransaction(parseBitcoinTarget(genesisId), tx, [{ spent: false }]);
   assert.match(report.title, /公开公钥/);
-  assert.match(report.detail, /均不可花费/);
+  assert.match(report.detail('zh'), /均不可花费/);
   assert.match(report.groups[0].records[0][2], /未进入 UTXO/);
 });
 
@@ -201,5 +217,10 @@ test('wallet tasks distinguish spent history from incomplete spend records', () 
   const historical = describeTransaction({ ...target, output: 1 }, block170, [spent(92240), spent(181)]);
   assert.equal(historical.guide, 'bitcoinHistory');
   assert.equal(historical.taskScope, id + ':1');
-  assert.equal(describeTransaction(target, block170, null).guide, 'bitcoinCheck');
+  const incomplete = describeTransaction(target, block170, null);
+  assert.equal(incomplete.guide, 'bitcoinSpend');
+  assert.match(incomplete.summary('zh'), /花费状态未知/);
+  const open = describeTransaction({ ...target, output: 0 }, block170, [{ spent: false }, spent(181)]);
+  assert.equal(open.guide, 'bitcoinExposed');
+  assert.match(open.summary('zh'), /索引中未花费 1/);
 });

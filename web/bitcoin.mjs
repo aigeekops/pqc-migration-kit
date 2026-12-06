@@ -1,3 +1,5 @@
+import { translate } from './i18n.mjs';
+
 const txPattern = /^[0-9a-f]{64}$/i;
 const scriptNames = new Map([
   ['p2pk', ['P2PK', '输出脚本直接写入公钥', 'key']],
@@ -96,7 +98,17 @@ function spendSummary(counts, allConfirmed) {
   if (counts.pending) parts.push('花费待确认 ' + counts.pending + ' 笔');
   if (counts.unknown) parts.push('花费状态未知 ' + counts.unknown + ' 笔');
   if (allConfirmed && counts.spent && !counts.open && !counts.pending && !counts.unknown) parts.push('当前无未花费输出');
-  return parts.join('，') || '所查输出均不可花费';
+  if (!parts.length) parts.push('所查输出均不可花费');
+  return locale => parts.map(part => translate(part, locale)).join(locale === 'en' ? ' · ' : '，');
+}
+
+export function bitcoinMigrationGuide(facts) {
+  if (facts.kind !== 'transaction') return 'bitcoinCheck';
+  const counts = [facts.open, facts.spent, facts.unknown, facts.pending];
+  if (!facts.confirmed || !counts.every(Number.isSafeInteger) || facts.unknown || facts.pending) return 'bitcoinSpend';
+  if (facts.spent > 0 && facts.open === 0) return 'bitcoinHistory';
+  if (facts.selected && facts.open === 1 && facts.keys > 0) return 'bitcoinExposed';
+  return 'bitcoinCheck';
 }
 
 export function describeTransaction(target, tx, outspends, paymentAddress = '') {
@@ -128,12 +140,16 @@ export function describeTransaction(target, tx, outspends, paymentAddress = '') 
   if (filter) rows.push(['限定收款地址', filter]);
   if (Array.isArray(tx.vin)) rows.push(['交易输入', tx.vin.length + ' 个，引用此前的输出，单独于本次收款输出']);
   if (unknownScripts && keys) rows.push(['未识别脚本', unknownScripts + ' 个']);
+  const facts = { kind: 'transaction', selected: target.output !== null, confirmed, keys, unknownScripts, ...counts };
+  const guide = bitcoinMigrationGuide(facts);
+  const summary = spendSummary(counts, confirmed);
   return {
-    facts: { kind: 'transaction', selected: target.output !== null, confirmed, keys, unknownScripts, ...counts },
-    guide: confirmed && counts.spent && !counts.open && !counts.pending && !counts.unknown ? 'bitcoinHistory' : 'bitcoinCheck',
+    facts, guide, includesIdentifier: true,
     taskScope: tx.txid + (target.output === null ? ' · ' + scope : ':' + target.output) + (filter ? ' · ' + filter : ''),
-    state: [txLocation(tx.status), confirmed ? 'blue' : 'neutral'],
-    title: keyText, detail: spendSummary(counts, confirmed) + '。收款归属需与商家订单核对。', rows,
+    state: [txLocation(tx.status), guide === 'bitcoinExposed' ? 'warn' : confirmed ? 'blue' : 'neutral'],
+    title: keyText, summary,
+    detail: locale => summary(locale) + (locale === 'en' ? '. ' : '。') + translate('收款归属需与商家订单核对。', locale),
+    rows,
     groups: [{ title: '逐笔查看输出脚本与花费状态', records }],
     note: '同一交易可包含找零和多笔付款。输出编号与收款地址用来限定观察范围，归属须由收款方另行确认。',
     link: ['在区块浏览器核对交易', 'https://mempool.space/tx/' + tx.txid + (target.output === null ? '' : '#vout=' + target.output)]
@@ -157,6 +173,7 @@ export function describeAddress(address, data, history) {
   requireData(stats && [stats.funded_txo_count, stats.spent_txo_count, stats.tx_count].every(v => Number.isSafeInteger(v) && v >= 0) &&
     stats.funded_txo_count >= stats.spent_txo_count);
   const count = stats.funded_txo_count - stats.spent_txo_count;
+  const summary = '已确认链上的未花费输出 ' + count + ' 个';
   const sample = Array.isArray(history) ? history.slice(0, 25).filter(tx => tx?.status?.confirmed === true) : null;
   const disclosed = sample?.some(tx => Array.isArray(tx.vin) && tx.vin.some(input => sawKeyInSpend(input, address)));
   const taproot = /^bc1p.{58}$/.test(address);
@@ -176,8 +193,10 @@ export function describeAddress(address, data, history) {
   if (Number.isSafeInteger(data.mempool_stats?.tx_count)) rows.push(['另有待确认交易', data.mempool_stats.tx_count + ' 笔']);
   return {
     facts: { kind: 'address', open: count, visible: Boolean(taproot || disclosed), sampleSize: sample?.length },
-    guide: 'bitcoinCheck', taskScope: 'Bitcoin 主网 · ' + address,
-    state: ['单一地址', 'blue'], title, detail, rows,
+    guide: 'bitcoinCheck', includesIdentifier: true, taskScope: 'Bitcoin 主网 · ' + address,
+    state: ['单一地址', 'blue'], title, summary,
+    detail: locale => translate(summary, locale) + (locale === 'en' ? '. ' : '。') + translate(detail, locale),
+    rows,
     note: '确认链统计与待确认交易分别列出。一次只核对此地址，索引有更新延迟。',
     link: ['在区块浏览器核对地址', 'https://mempool.space/address/' + address]
   };

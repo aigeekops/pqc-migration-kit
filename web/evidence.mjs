@@ -141,6 +141,17 @@ const s3Modes = new Map([
   ['aws:kms', ['SSE-KMS', 'S3 使用对称 KMS 密钥保护数据密钥']],
   ['aws:kms:dsse', ['DSSE-KMS', '两层服务端加密，使用对称 KMS 密钥']]
 ]);
+const kmsUsageLabels = new Map([
+  ['ENCRYPT_DECRYPT', '可用于加解密'],
+  ['SIGN_VERIFY', '可用于签名与验签'],
+  ['ENCAPSULATE_DECAPSULATE', '可用于封装与解封装'],
+  ['GENERATE_VERIFY_MAC', '可用于生成与验证 MAC']
+]);
+const unavailableKmsStates = new Map([
+  ['Disabled', '已禁用'],
+  ['PendingDeletion', '待删除'],
+  ['Unavailable', '当前不可用']
+]);
 
 function objectEncryption(doc) {
   const mode = doc.ServerSideEncryption;
@@ -154,7 +165,8 @@ function objectEncryption(doc) {
   if (typeof doc.VersionId === 'string') rows.push(['对象版本', doc.VersionId]);
   return {
     facts: { kind: 'object', mode: recognized ? (customer ? 'SSE-C' : mode) : null },
-    guide: recognized && (mode === 'aws:kms' || mode === 'aws:kms:dsse') ? 'objectKms' : 'objectOther',
+    guide: !recognized ? 'objectMissing' : (mode === 'aws:kms' || mode === 'aws:kms:dsse') ? 'objectKms' : 'objectOther',
+    includesIdentifier: typeof doc.VersionId === 'string' && Boolean(doc.VersionId),
     displayScope: locale => 'HeadObject' + (typeof doc.VersionId === 'string' ? ' · ' + translate('版本', locale) + ' ' + doc.VersionId : ''),
     taskScope: 'HeadObject' + (typeof doc.VersionId === 'string' ? ' · 版本 ' + doc.VersionId : ''),
     state: [recognized ? '对象元数据' : '对象算法待核对', recognized ? 'blue' : 'neutral'],
@@ -183,10 +195,12 @@ export function inspectStorage(text) {
   if (hasObject) return objectEncryption(doc);
   if (Array.isArray(rules) && rules.length) {
     const modes = rules.map(rule => rule?.ApplyServerSideEncryptionByDefault?.SSEAlgorithm);
+    const defaultMode = modes.length === 1 ? s3Modes.get(modes[0]) : null;
     return {
-      facts: { kind: 'bucket', mode: modes.length === 1 && s3Modes.has(modes[0]) ? modes[0] : null },
-      guide: 'bucket', taskScope: 'GetBucketEncryption · 所提供的桶默认配置',
-      state: ['桶默认配置', 'blue'], title: 'S3 桶的新对象默认设置',
+      facts: { kind: 'bucket', mode: defaultMode ? modes[0] : null },
+      guide: defaultMode ? 'bucket' : 'bucketUnknown', taskScope: 'GetBucketEncryption · 所提供的桶默认配置',
+      state: ['桶默认配置', 'blue'],
+      title: defaultMode ? `新对象默认使用 ${defaultMode[0]}` : '新对象的默认加密方式待确认',
       detail: '提供的 GetBucketEncryption 配置记录了默认规则。已有对象的实际设置需查看 HeadObject。',
       rows: modes.map((mode, index) => {
         const info = s3Modes.get(mode);
@@ -216,11 +230,15 @@ export function inspectStorage(text) {
   if (identifier) rows.push(['密钥标识', identifier]);
   if (typeof key.KeyState === 'string') rows.push(['密钥状态', key.KeyState]);
   if (Array.isArray(key.EncryptionAlgorithms)) rows.push(['支持的加密算法', key.EncryptionAlgorithms.filter(v => typeof v === 'string').join('、') || NOT_OBSERVED]);
+  const unavailable = unavailableKmsStates.get(key.KeyState);
   return {
     facts: { kind: 'kms', spec, usage, state: key.KeyState },
     displayScope: locale => 'DescribeKey · ' + (identifier || translate('标识待补', locale)) + ' · ' + spec + ' / ' + usage,
-    guide: rsaEncryption ? 'rsaWrap' : 'keyUse', taskScope: 'DescribeKey · ' + (identifier || '标识待补') + ' · ' + spec + ' / ' + usage,
-    state: ['密钥能力', 'blue'], title: 'KMS 密钥 ' + spec, detail, rows,
+    guide: unavailable ? 'keyUnavailable' : rsaEncryption ? 'rsaWrap' : 'keyUse',
+    includesIdentifier: Boolean(identifier),
+    taskScope: 'DescribeKey · ' + (identifier || '标识待补') + ' · ' + spec + ' / ' + usage,
+    state: unavailable ? ['需要处理', 'warn'] : ['密钥能力', 'blue'],
+    title: 'KMS 密钥 ' + spec + ' · ' + (unavailable || kmsUsageLabels.get(usage) || usage), detail, rows,
     note: '证据来自粘贴的 DescribeKey 记录。密钥使用记录与对象元数据可以补足实际部署证据。',
     link: ['AWS DescribeKey 字段说明', 'https://docs.aws.amazon.com/kms/latest/APIReference/API_DescribeKey.html']
   };

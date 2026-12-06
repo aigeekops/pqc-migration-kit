@@ -1,6 +1,7 @@
 import { translate } from './i18n.mjs';
 import catalog from './standards.mjs';
 import { migrationTasks } from './migration.mjs';
+import { bitcoinMigrationGuide } from './bitcoin.mjs';
 
 const firstProjectRules = {
   https: {
@@ -39,6 +40,12 @@ const firstProjectRules = {
 
 // Append a release with only the rules it changes. Earlier entries remain replayable.
 export const releases = [
+  {
+    version: '0.4.7',
+    date: '2026-12-07',
+    title: '统一证书与公钥、存储加密和比特币收款报告',
+    note: '先看测得的结果、处理和验收。复制升级清单可带走详细操作。'
+  },
   {
     version: '0.4.6',
     date: '2026-12-06',
@@ -684,7 +691,7 @@ export function taskForRecord(record) {
   if (record.area === 'identity')
     return migrationTasks[
       f.kind === 'material'
-        ? 'localKey'
+        ? f.leaf ? 'certMaterial' : 'localKey'
         : f.trusted === false
           ? 'certTrust'
           : f.leaf
@@ -692,9 +699,10 @@ export function taskForRecord(record) {
             : 'certMissing'
     ];
   if (record.area === 'storage') {
-    if (f.kind === 'bucket') return migrationTasks.bucket;
+    if (f.kind === 'bucket') return migrationTasks[f.mode ? 'bucket' : 'bucketUnknown'];
     if (f.kind === 'object')
-      return migrationTasks[f.mode?.startsWith('aws:kms') ? 'objectKms' : 'objectOther'];
+      return migrationTasks[!f.mode ? 'objectMissing' : f.mode.startsWith('aws:kms') ? 'objectKms' : 'objectOther'];
+    if (['Disabled', 'PendingDeletion', 'Unavailable'].includes(f.state)) return migrationTasks.keyUnavailable;
     return migrationTasks[
       f.spec?.startsWith('RSA_') && f.usage === 'ENCRYPT_DECRYPT' ? 'rsaWrap' : 'keyUse'
     ];
@@ -704,9 +712,7 @@ export function taskForRecord(record) {
       owner: '收款系统维护者',
       verify: '启用链上收款后，保存一笔测试订单的交易与输出记录。'
     };
-  return migrationTasks[
-    f.spent > 0 && f.open === 0 && !f.unknown && !f.pending ? 'bitcoinHistory' : 'bitcoinCheck'
-  ];
+  return migrationTasks[bitcoinMigrationGuide(f)];
 }
 
 export function assignmentText(record, key, locale) {
@@ -761,6 +767,7 @@ export function markdown(project, locale = 'zh') {
       finding('当前结论', rule.revision, now.summary),
       field('修改位置', t(task.owner)),
       field('下一步', t(now.next)),
+      ...(task.steps ? [field('操作步骤', ''), ...task.steps.map((step, index) => `  ${index + 1}. ${t(step)}`)] : []),
       field('验收方法', t(task.verify)),
       field('观测字段', facts.join(' / ')),
       field('规则', rule.id),

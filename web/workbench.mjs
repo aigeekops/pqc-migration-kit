@@ -1,5 +1,5 @@
 import { writeText, writeAttribute, optionLabel } from './language-ui.mjs';
-import { translate, language, languageUrl, message } from './i18n.mjs';
+import { translate, language, languageUrl, message, verbatim } from './i18n.mjs';
 import { copyControl, element as node, taskSummary } from './result-view.mjs';
 import catalog from './standards.mjs';
 import comparison from './standards-status.json' with { type: 'json' };
@@ -80,8 +80,10 @@ function sourceLink(rule) {
   const s = catalog.sources[rule.source];
   return link(s.label, s.url);
 }
-function summaryText(result) {
-  return node('p', result.summary, 'summary-text');
+function summaryText(result, facts) {
+  const observed = facts.key || facts.mode || facts.spec;
+  const summary = observed ? message('{0} · {1}', result.summary, verbatim(observed)) : result.summary;
+  return node('p', summary, 'summary-text');
 }
 function factsTable(facts) {
   const table = node('dl', null, 'fact-list');
@@ -148,24 +150,24 @@ export async function capture(host, area, facts, options = {}, compact = false) 
   host.append(panel);
   try {
     const record = await makeRecord(identity, area, facts, options);
-    const result = evaluate(record);
     if (!compact) {
+      const result = evaluate(record);
       const task = taskForRecord(record);
+      const checklist = copyControl('复制升级清单', () => markdown({ records: [{
+        ...record,
+        component: $('component').value.trim() || record.component,
+        owner: $('owner').value.trim() || record.owner
+      }] }, language));
       panel.append(
-        statusBadge(result), summaryText(result), factsTable(record.facts),
-        taskSummary({ title: result.next, goal: task.goal || task.verify })
+        statusBadge(result), summaryText(result, record.facts),
+        taskSummary({ title: result.next, goal: task.goal || task.verify }, checklist),
+        factsTable(record.facts)
       );
     }
     const controls = node('div', null, 'small-tools');
     const feedback = node('span', '', 'feedback');
     feedback.setAttribute('role', 'status');
-    const withAssignment = () => ({
-      ...record,
-      component: $('component').value.trim() || record.component,
-      owner: $('owner').value.trim() || record.owner
-    });
     addSaveButton(controls, feedback, identity, [record]);
-    controls.append(copyControl('复制交接任务', () => markdown({ records: [withAssignment()] }, language)));
     if (!compact) panel.append(node('p', sources[record.source] + ' · ' + reportName(project), 'field-note'));
     panel.append(controls, feedback);
   } catch (e) {
@@ -229,10 +231,11 @@ function recordCard(r, records) {
   card.append(
     head,
     node('p', rule.title + ' · ' + shortSubject(r) + ' · ' + sources[r.source], 'entry-meta'),
-    summaryText(result)
+    summaryText(result, r.facts)
   );
   const task = taskForRecord(r);
-  card.append(taskSummary({ title: result.next, goal: task.goal || task.verify }));
+  card.append(taskSummary({ title: result.next, goal: task.goal || task.verify },
+    copyControl('复制升级清单', () => markdown({ records: [r] }, language))));
   if (r.owner)
     card.append(
       node(

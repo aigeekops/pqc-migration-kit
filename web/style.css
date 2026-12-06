@@ -203,7 +203,6 @@ summary { cursor: pointer; }
 .state[data-tone="warn"] { background: var(--warn-bg); color: var(--warn-ink); }
 .state[data-tone="error"] { background: var(--error-bg); color: var(--error-ink); }
 .result-title { margin-top: .5rem; font-size: clamp(1.22rem, 2.15vw, 1.55rem); line-height: 1.4; overflow-wrap: anywhere; }
-.result-description { margin-top: .45rem; color: var(--muted); }
 .evidence-list { margin: .85rem 0 0; }
 .evidence-list > div { display: grid; grid-template-columns: minmax(6.3em, .8fr) minmax(0, 1.4fr); gap: .45rem; padding: .31rem 0; border-bottom: 1px solid var(--line); }
 .evidence-list dt { color: var(--muted); font-size: .875rem; }
