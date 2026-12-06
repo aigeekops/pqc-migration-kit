@@ -42,6 +42,11 @@ const firstProjectRules = {
 // Append a release with only the rules it changes. Earlier entries remain replayable.
 export const releases = [
   {
+    version: '0.5.1', date: '2026-12-07',
+    title: '验证结果与复测命令并排显示',
+    note: '桌面端在验证结果右侧展开复测命令，手机端在结果下方展开。'
+  },
+  {
     version: '0.5.0', date: '2026-12-07',
     title: '网站握手证据与旧协议复测',
     note: '保留 EdgeOne 入口线索，分别展示公网选组、限定混合组握手和默认客户端请求。项目报告保存逐项兼容性证据。',

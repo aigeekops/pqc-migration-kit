@@ -330,7 +330,7 @@ function renderOriginCheck(model, saveHost, checkOrigin, retry, confirmManaged) 
   return section;
 }
 
-function renderConnectionChecks(model, records, handshakeCheck) {
+function renderConnectionChecks(model, records) {
   const section = el('section', null, 'metric connection-checks');
   section.append(el('h3', '混合密钥组验证'));
   const dl = el('dl'), slots = {};
@@ -365,11 +365,6 @@ function renderConnectionChecks(model, records, handshakeCheck) {
   importButton.type = 'button';
   importButton.dataset.panel = 'client-dialog';
   section.append(importButton);
-  if (handshakeCheck && !model.sample) {
-    const detail = el('details', null, 'connection-retest');
-    detail.append(el('summary', '查看本机限定组复测命令'), commandBlock(handshakeCheck));
-    section.append(detail);
-  }
   for (const record of records.values()) update(record);
   return { section, update };
 }
@@ -612,10 +607,17 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, checkOrig
   standards.href = '#/standards/https';
   end.append(standards);
   const commands = siteRetestCommands(model);
-  const checks = renderConnectionChecks(model, clientRecords, commands[0]);
+  const checks = renderConnectionChecks(model, clientRecords);
   const compatibility = evidenceSection('协议兼容性', '逐项记录接受和明确拒绝。连接重置、提前关闭或原因不明时仍需复测。', model.compatibility, false);
   const verification = el('div', null, 'metric-grid');
-  verification.append(checks.section, compatibility);
+  verification.append(checks.section);
+  if (!model.sample && commands[0]) {
+    const retest = el('details', null, 'connection-retest');
+    retest.open = true;
+    retest.append(el('summary', '本机限定组复测命令'), commandBlock(commands[0]));
+    verification.append(retest);
+  }
+  verification.append(compatibility);
   let setup;
   const managed = () => renderUpgrade(model, saveHost, retry, commands);
   const confirm = () => {

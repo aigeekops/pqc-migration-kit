@@ -1,5 +1,7 @@
 {
-  "查看本机限定组复测命令": "Show local hybrid-only handshake command",
+  "本机限定组复测命令": "Local hybrid-only handshake command",
+  "验证结果与复测命令并排显示": "Handshake results and the retest command shown side by side",
+  "桌面端在验证结果右侧展开复测命令，手机端在结果下方展开。": "The retest command opens to the right of the results on desktop and below them on mobile.",
   "限定目标混合组的握手复测": "Handshake offering only the target hybrid group",
   "静态 RSA 的接受记录须保存实际返回的 RSA 套件。": "An accepted static RSA offer must include the returned RSA cipher suite.",
   "主连接组名须与握手消息和来源一致。": "The main connection group must match its handshake message and provenance.",
