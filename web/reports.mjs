@@ -42,6 +42,11 @@ const firstProjectRules = {
 // Append a release with only the rules it changes. Earlier entries remain replayable.
 export const releases = [
   {
+    version: '0.5.2', date: '2026-12-07',
+    title: '公众号二维码与标语',
+    note: '在页脚扫码关注「极客行动」，也可点开二维码原图。'
+  },
+  {
     version: '0.5.1', date: '2026-12-07',
     title: '验证结果与复测命令并排显示',
     note: '桌面端在验证结果右侧展开复测命令，手机端在结果下方展开。'
