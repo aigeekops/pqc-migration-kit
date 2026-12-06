@@ -563,10 +563,6 @@ button:disabled {
   flex-wrap: wrap;
   gap: 0.5rem 0.75rem;
 }
-.project-picker select {
-  width: auto;
-  min-height: 2.75rem;
-}
 .danger-action {
   color: var(--error-ink);
 }

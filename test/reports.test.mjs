@@ -7,6 +7,7 @@ import {
   readProject,
   evaluate,
   compareRecords,
+  earlierObservations,
   markdown,
   releases
 } from '../web/reports.mjs';
@@ -36,6 +37,17 @@ const client = (p, overrides = {}, options = {}) => {
   const item = parseClient(JSON.stringify({ ...clientExample, example: false, ...overrides }));
   return makeRecord(p.project, 'https', item.facts, { ...item.options, ...options });
 };
+test('retests use observation times and prefer the same collection conditions', async () => {
+  const p = emptyProject();
+  const current = await client(p, { observedAt: '2026-12-06T11:00:00Z' });
+  const earlier = { ...current, id: 'earlier', observedAt: '2026-12-06T10:00:00Z', savedAt: '2026-12-07T00:00:00Z' };
+  const otherClient = { ...earlier, id: 'other client', observedAt: '2026-12-06T10:59:00Z', condition: 'different' };
+  const peers = [current, otherClient, earlier,
+    { ...earlier, observedAt: '2026-12-06T19:00:00+08:00' },
+    { ...earlier, observedAt: null }, { ...earlier, sample: !current.sample }, { ...earlier, subject: null }];
+  assert.deepEqual(earlierObservations(current, peers), [earlier, otherClient]);
+  assert.deepEqual(earlierObservations({ ...current, observedAt: null }, peers), []);
+});
 test('names, AWS metadata and public material cannot travel in the default export', async () => {
   const p = emptyProject();
   const raw = JSON.stringify({

@@ -396,10 +396,46 @@ select {
   border-color: #748b9d;
   border-radius: 6px;
 }
-select {
-  max-width: 100%;
+.select-field {
+  position: relative;
+  display: inline-grid;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  color: var(--ink);
+}
+.select-field select {
+  appearance: none;
+  -webkit-appearance: none;
+  min-inline-size: 0;
+  inline-size: 100%;
+  min-block-size: 2.75rem;
   font: inherit;
-  padding: 0.45rem;
+  padding: 0.45rem 2.6rem 0.45rem 0.75rem;
+  text-overflow: ellipsis;
+}
+.select-field::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  inset-inline-end: 1rem;
+  top: 50%;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-70%) rotate(45deg);
+}
+.select-field:has(select:disabled)::after {
+  color: var(--muted);
+}
+@media (forced-colors: active) {
+  .select-field select {
+    appearance: auto;
+    padding-inline-end: 0.75rem;
+  }
+  .select-field::after {
+    display: none;
+  }
 }
 .result:empty {
   display: none;

@@ -1,4 +1,10 @@
 {
+  "项目报告中的规则变更与复测": "Rule changes and retests in project reports",
+  "规则变化影响这条记录时显示原因。": "An affected record shows how the revised rule changes its assessment.",
+  "重复保存同一次采集不会触发复测提示。": "Saving the same observation again does not count as a retest.",
+  "规则变更对这条记录的影响": "How the rule change affects this record",
+  "查看规则修订": "View rule revision",
+  "两份材料的采集时间相同，或本次材料采集得更早。": "The two observations have the same timestamp, or this one was collected earlier.",
   "正在删除…": "Deleting…",
   "若未来的量子计算机能从公钥恢复私钥，攻击者就能伪造签名。": "If a future quantum computer can recover the private key, an attacker could forge signatures.",
   "域名分享链接打开同一个检查工具。": "Shared domain links open the same website checker.",

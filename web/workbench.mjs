@@ -10,6 +10,7 @@ import {
   makeRecord,
   evaluate,
   compareRecords,
+  earlierObservations,
   shortSubject,
   taskForRecord,
   readProject,
@@ -209,7 +210,7 @@ function comparePanel(before, after) {
 function recordCard(r, records) {
   const rule = rules[r.area],
     result = evaluate(r),
-    old = evaluate(r, r.revision);
+    old = r.revision !== rule.revision ? evaluate(r, r.revision) : null;
   const card = node('article', null, 'entry');
   const head = node('div', null, 'entry-head');
   const actions = node('div', null, 'record-actions');
@@ -253,34 +254,17 @@ function recordCard(r, records) {
       ), 'field-note'
     )
   );
-  if (r.revision !== rule.revision) {
+  if (old && (old.code !== result.code || old.summary !== result.summary || old.next !== result.next)) {
+    const change = old.summary === result.summary ? 'next' : 'summary';
     detail.append(
-      node('h4', '同一份证据的规则重评'),
-      node('p', '保存时 r' + r.revision + '　' + old.summary),
-      node('p', '当前 r' + rule.revision + '　' + result.summary),
-      node('p', rule.impact)
+      node('h4', '规则变更对这条记录的影响'),
+      node('p', '保存时 r' + r.revision + '　' + old[change]),
+      node('p', '当前 r' + rule.revision + '　' + result[change]),
+      link('查看规则修订', '#/updates/' + r.area + '/r' + rule.revision, 'quiet-action')
     );
   }
-  const links = node('div', null, 'small-tools');
-  links.append(
-    link(rule.id + ' · 更新记录', '#/updates/' + r.area, 'quiet-action'),
-    sourceLink(rule)
-  );
   detail.append(factsTable(r.facts));
-  const peers = r.subject
-    ? records
-        .filter(
-          (p) =>
-            p.id !== r.id &&
-            p.area === r.area &&
-            p.subject === r.subject &&
-            p.sample === r.sample &&
-            (p.savedAt < r.savedAt ||
-              (p.savedAt === r.savedAt && records.indexOf(p) < records.indexOf(r)))
-        )
-        .reverse()
-        .sort((a, b) => b.savedAt.localeCompare(a.savedAt))
-    : [];
+  const peers = earlierObservations(r, records);
   if (peers.length) {
     detail.append(node('h4', '同一对象的两次采集'));
     const select = node('select');
@@ -301,15 +285,13 @@ function recordCard(r, records) {
     const show = () => comparison.replaceChildren(comparePanel(peers[Number(select.value)], r));
     select.onchange = show;
     show();
-    if (peers.length > 1) detail.append(select);
+    if (peers.length > 1) {
+      const field = node('span', null, 'select-field');
+      field.append(select);
+      detail.append(field);
+    }
     detail.append(comparison);
-  } else
-    detail.append(
-      node(
-        'p',
-        r.subject ? '还没有保存这个对象的更早记录。' : '先补对象标识，才能和以后采集的结果比较。', 'field-note'
-      )
-    );
+  }
   if (r.area === 'storage' && r.facts.reference) {
     const kms = records
       .filter(
@@ -332,7 +314,9 @@ function recordCard(r, records) {
   }
   if (r.area === 'bitcoin' && r.facts.order)
     detail.append(node('p', '这项订单映射由商家填写，链上索引只提供输出和花费状态。'));
-  detail.append(links);
+  const references = node('div', null, 'small-tools');
+  references.append(sourceLink(rule));
+  detail.append(references);
   card.append(detail);
   return card;
 }
@@ -616,7 +600,7 @@ function showStandards(area) {
   );
 }
 
-function showUpdates(area) {
+function showUpdates(area, revision) {
   const filters = $('update-filter');
   filters.replaceChildren();
   for (const key of ['', ...areas]) {
@@ -627,7 +611,7 @@ function showUpdates(area) {
   const list = $('changes');
   list.replaceChildren();
   for (const release of releases) {
-    if (release.title && (!area || !release.entries)) {
+    if (!revision && release.title && (!area || !release.entries)) {
       const item = node('article', null, 'entry');
       const changes = node('ul', null, 'release-notes');
       for (const sentence of release.note.match(/[^。]+。?/gu) || []) changes.append(node('li', sentence));
@@ -655,7 +639,7 @@ function showUpdates(area) {
       list.append(item);
     }
     for (const [k, r] of Object.entries(release.entries || {})) {
-      if (area && k !== area) continue;
+      if ((area && k !== area) || (revision && r.revision !== revision)) continue;
       const card = node('article', null, 'entry');
       card.append(
         node(
@@ -735,7 +719,7 @@ function route(event) {
   }
   renderedUrl = location.href;
   const hash = location.hash.slice(1);
-  const [requested, part] = (
+  const [requested, part, revisionPart] = (
     (Object.hasOwn(aliases, hash) ? aliases[hash] : '') ||
     hash.replace(/^\/+/, '') ||
     'https'
@@ -791,7 +775,14 @@ function route(event) {
   } else {
     pauseStory();
     if (page === 'standards') showStandards(areas.includes(part) ? part : '');
-    if (page === 'updates') showUpdates(areas.includes(part) ? part : '');
+    if (page === 'updates') {
+      const area = areas.includes(part) ? part : '';
+      const version = releases.find(release => {
+        const entry = release.entries?.[area];
+        return entry && 'r' + entry.revision === revisionPart;
+      });
+      showUpdates(area, version?.entries[area].revision);
+    }
     if (page === 'reports') handle(displayProjects);
   }
   if (domain) {

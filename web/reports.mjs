@@ -40,6 +40,12 @@ const firstProjectRules = {
 // Append a release with only the rules it changes. Earlier entries remain replayable.
 export const releases = [
   {
+    version: '0.4.1',
+    date: '2026-12-06',
+    title: '项目报告中的规则变更与复测',
+    note: '规则变化影响这条记录时显示原因。重复保存同一次采集不会触发复测提示。'
+  },
+  {
     version: '0.4.0',
     date: '2026-12-06',
     title: '在输入框下查看报告',
@@ -578,6 +584,17 @@ export function evaluate(record, revision = rules[record.area].revision) {
 export function shortSubject(record) {
   return record.subject ? record.subject.slice(0, 12) : '对象标识待补';
 }
+export function earlierObservations(record, records) {
+  const time = Date.parse(record.observedAt);
+  if (!record.subject || !Number.isFinite(time)) return [];
+  const sameConditions = p => Boolean(record.condition && p.condition === record.condition && p.source === record.source);
+  return records.filter(p =>
+    p.area === record.area && p.subject === record.subject && p.sample === record.sample &&
+    Date.parse(p.observedAt) < time
+  ).sort((a, b) =>
+    Number(sameConditions(b)) - Number(sameConditions(a)) || Date.parse(b.observedAt) - Date.parse(a.observedAt)
+  );
+}
 export function compareRecords(a, b) {
   if (
     a.area !== b.area ||
@@ -611,7 +628,7 @@ export function compareRecords(a, b) {
     return {
       label: '没有更新的采集记录',
       changes: [],
-      detail: '采集时间相同或更早，可能命中上游缓存。'
+      detail: '两份材料的采集时间相同，或本次材料采集得更早。'
     };
   return {
     label: changes.length ? '观测字段发生变化' : '本次观察相同',
