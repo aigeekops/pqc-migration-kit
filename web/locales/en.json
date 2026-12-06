@@ -1,4 +1,6 @@
 {
+  "默认展示自管 NGINX 配置": "Self-managed NGINX configuration shown by default",
+  "自部署报告首次打开时选中自管 NGINX，也可切换为通用自部署入口。": "Self-managed NGINX is selected when a self-managed endpoint report first opens. You can switch to the generic guide.",
   "CDN 入口与自管源站分别核对": "Separate checks for CDN endpoints and self-managed origins",
   "识别到 CDN 时保留公网 TLS 和证书结果，并引导维护者单独复测源站。整改路径聚焦自部署入口。": "Detected CDN reports retain the public TLS and certificate results and guide maintainers to verify their origin separately. Remediation focuses on self-managed endpoints.",
   "CDN 入口 · {0}": "CDN endpoint · {0}",

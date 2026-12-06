@@ -117,7 +117,7 @@ test('upgrade instructions match the chosen endpoint and observed settings in bo
     acceptsRsaKeyExchange: 'accepted'
   });
   const [legacy, rsa, hybrid] = report.steps;
-  assert.deepEqual(websiteEntrances.map(([id]) => id), ['other', 'nginx']);
+  assert.deepEqual(websiteEntrances.map(([id]) => id), ['nginx', 'other']);
   assert.match(upgradeSetup('other').prepare, /自己维护/);
   assert.equal(instructions(legacy, 'nginx').snippet.command, 'ssl_protocols TLSv1.2 TLSv1.3;');
   assert.match(instructions(legacy, 'nginx').requirement, /NGINX 1\.13\.0\+/);

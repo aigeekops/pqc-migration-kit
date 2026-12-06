@@ -1,6 +1,6 @@
 export const websiteEntrances = [
-  ['other', '通用自部署入口'],
-  ['nginx', '自管 NGINX']
+  ['nginx', '自管 NGINX'],
+  ['other', '通用自部署入口']
 ];
 
 const routes = {

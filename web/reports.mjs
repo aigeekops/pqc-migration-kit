@@ -41,6 +41,12 @@ const firstProjectRules = {
 // Append a release with only the rules it changes. Earlier entries remain replayable.
 export const releases = [
   {
+    version: '0.4.11',
+    date: '2026-12-07',
+    title: '默认展示自管 NGINX 配置',
+    note: '自部署报告首次打开时选中自管 NGINX，也可切换为通用自部署入口。'
+  },
+  {
     version: '0.4.10',
     date: '2026-12-07',
     title: 'CDN 入口与自管源站分别核对',
