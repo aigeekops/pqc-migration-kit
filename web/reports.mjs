@@ -1,0 +1,640 @@
+import catalog from './standards.mjs';
+import { migrationTasks } from './migration.mjs';
+
+const firstProjectRules = {
+  https: {
+    id: 'tls.endpoint',
+    title: '网站连接',
+    revision: 2,
+    source: 'rfc10024',
+    change: '保留公网选组，并单独核对真实客户端的结账请求。',
+    impact: '旧记录只有 Hello 时，补目标客户端的完整握手和业务响应。'
+  },
+  identity: {
+    id: 'identity.binding',
+    title: '证书与公钥',
+    revision: 2,
+    source: 'rfc9846',
+    change: '区分本地公开材料、入口出示的证书和探针信任校验。',
+    impact: '已保存的公开材料可重评算法。确认线上身份还需该入口的证书和信任校验。'
+  },
+  storage: {
+    id: 'storage.binding',
+    title: '存储加密',
+    revision: 2,
+    source: 'kms',
+    change: '把密钥、备份版本和对象的密钥引用分别编号。',
+    impact: '有对象标识的历史材料可重评。缺标识时只需补该资源及其采集上下文。'
+  },
+  bitcoin: {
+    id: 'bitcoin.receipt',
+    title: '比特币收款',
+    revision: 2,
+    source: 'bip0341',
+    change: '按交易输出编号区分历史公钥、花费状态和订单归属。',
+    impact: '已有输出编号和花费状态可重评。只查过地址时，需用商家记录定位订单收款输出。'
+  }
+};
+
+// Append a release with only the rules it changes. Earlier entries remain replayable.
+export const releases = [
+  {
+    version: '0.2.1',
+    date: '2026-12-06',
+    title: '一份可以按域名分享的网站报告',
+    note: '按材料选择入口。一次域名查询并排呈现连接、证书与信任链，支持复制域名报告链接和保存本次 PDF。本地证书支持文本文件。各项证据规则沿用原版本，公网探针可按站点配置。'
+  },
+  {
+    version: '0.2.0',
+    date: '2026-12-06',
+    title: '项目报告与同一对象复测',
+    note: '四个独立功能页加入订单演示和十二份样例。支持本机存档、JSON 交接、Markdown 任务以及命令行和 CI 离线重评。规范监测新增云厂商文档和公共证书基线。',
+    entries: firstProjectRules
+  },
+  {
+    version: '0.1.0',
+    date: '2026-12-06',
+    title: '首版观测工具',
+    video: './media/four-crypto-checks.mp4',
+    note: '发布公网握手、公开证书、S3/KMS 配置和比特币记录的解析器，以及按周检查规范变化的工作流。'
+  }
+];
+export const rules = Object.assign(
+  {},
+  ...releases
+    .slice()
+    .reverse()
+    .map((r) => r.entries || {})
+);
+export const conditionLabels = {
+  node: '节点',
+  client: '客户端版本',
+  testCase: '测试用例',
+  method: '测量方式',
+  version: '对象版本',
+  index: '索引来源'
+};
+
+export const labels = {
+  kind: '材料类型',
+  cipher: '加密套件',
+  group: '密钥组',
+  protocol: '协议',
+  stage: '握手阶段',
+  method: '测量方式',
+  trusted: '域名及证书链通过',
+  httpStatus: '业务响应码',
+  success: '预期业务结果已核对',
+  leaf: '取得证书',
+  key: '公钥算法',
+  signature: '签发算法',
+  mode: '加密模式',
+  spec: '密钥类型',
+  usage: '密钥用途',
+  state: '密钥状态',
+  reference: '对象的密钥编号',
+  selected: '已指定输出编号',
+  confirmed: '交易已确认',
+  keys: '直接公开公钥的输出数',
+  unknownScripts: '待识别脚本数',
+  open: '未花费数',
+  spent: '已确认花费数',
+  pending: '待确认花费数',
+  unknown: '花费状态未知数',
+  visible: '已见公钥',
+  sampleSize: '已查历史样本数',
+  order: '商家自填订单编号'
+};
+const fields = {
+  https: {
+    endpoint: ['group', 'protocol', 'stage', 'method', 'cipher'],
+    client: ['group', 'protocol', 'stage', 'method', 'trusted', 'httpStatus', 'success']
+  },
+  identity: {
+    endpoint: ['leaf', 'key', 'signature', 'trusted'],
+    material: ['leaf', 'key', 'signature']
+  },
+  storage: { bucket: ['mode'], object: ['mode', 'reference'], kms: ['spec', 'usage', 'state'] },
+  bitcoin: {
+    unused: [],
+    transaction: [
+      'order',
+      'selected',
+      'confirmed',
+      'keys',
+      'unknownScripts',
+      'open',
+      'spent',
+      'pending',
+      'unknown'
+    ],
+    address: ['open', 'visible', 'sampleSize']
+  }
+};
+const flags = new Set(['trusted', 'success', 'leaf', 'selected', 'confirmed', 'visible']);
+const counts = new Set([
+  'httpStatus',
+  'keys',
+  'unknownScripts',
+  'open',
+  'spent',
+  'pending',
+  'unknown',
+  'sampleSize'
+]);
+const hash = /^[a-f0-9]{64}$/;
+const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+export const validTime = (value) =>
+  typeof value === 'string' &&
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) &&
+  Number.isFinite(Date.parse(value));
+const safeTypes =
+  /^(?:[A-Za-z0-9][A-Za-z0-9 ()./_+-]{0,95}|复合签名 [A-Za-z0-9-]{1,72}|未知 OID [0-9.]{1,64})$/;
+const ensure = (condition, message) => {
+  if (!condition) throw new Error(message);
+};
+
+export function normalizeFacts(area, input) {
+  ensure(
+    typeof area === 'string' &&
+      Object.hasOwn(fields, area) &&
+      object(input) &&
+      typeof input.kind === 'string' &&
+      Object.hasOwn(fields[area], input.kind),
+    '无法识别报告中的检查类型。'
+  );
+  const result = { kind: input.kind };
+  for (const field of fields[area][input.kind]) {
+    const v = input[field];
+    if (v == null || v === '') continue;
+    if (flags.has(field)) {
+      if (typeof v === 'boolean') result[field] = v;
+    } else if (counts.has(field)) {
+      if (Number.isSafeInteger(v) && v >= 0 && (field !== 'httpStatus' || (v >= 100 && v < 600)))
+        result[field] = v;
+    } else if (field === 'reference' || field === 'order') {
+      if (typeof v === 'string' && hash.test(v)) result[field] = v;
+    } else if (field === 'mode') {
+      if (['aws:kms', 'aws:kms:dsse', 'SSE-C', 'AES256'].includes(v)) result[field] = v;
+    } else if (typeof v === 'string' && safeTypes.test(v)) result[field] = v;
+  }
+  return result;
+}
+
+export async function pseudonym(project, namespace, parts) {
+  if (!parts.length || parts.some((v) => typeof v !== 'string' || !v.trim())) return null;
+  const bytes = new TextEncoder().encode(JSON.stringify([project, namespace, ...parts]));
+  const result = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(result), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function emptyProject() {
+  return { format: 'pqc-project/1', project: crypto.randomUUID(), records: [] };
+}
+export async function makeRecord(project, area, facts, options = {}) {
+  const {
+    objectParts = [],
+    conditions = [],
+    keyReference,
+    observedAt,
+    source = 'manual',
+    sample = false
+  } = options;
+  const revision = options.revision ?? rules[area].revision;
+  const subjectKind = area === 'https' ? 'endpoint' : facts.kind;
+  const subject = await pseudonym(project, area + '/' + subjectKind, objectParts);
+  const condition = await pseudonym(project, 'conditions', conditions);
+  const order = options.orderReference
+    ? await pseudonym(project, 'bitcoin/order', [options.orderReference])
+    : undefined;
+  const context = {};
+  for (const name of Object.keys(conditionLabels)) {
+    const value = options.context?.[name];
+    if (typeof value === 'string' && value.trim())
+      context[name] = await pseudonym(project, 'condition/' + name, [value]);
+  }
+  const reference = keyReference ? await pseudonym(project, 'storage/kms', [keyReference]) : undefined;
+  return validateRecord({
+    id: crypto.randomUUID(),
+    area,
+    revision,
+    subject,
+    condition,
+    source,
+    sample,
+    context,
+    observedAt: validTime(observedAt) ? new Date(observedAt).toISOString() : null,
+    savedAt: new Date().toISOString(),
+    component: options.component || '',
+    owner: options.owner || '',
+    facts: normalizeFacts(area, { ...facts, reference, order })
+  });
+}
+
+export function validateRecord(item) {
+  ensure(
+    object(item) &&
+      typeof item.id === 'string' &&
+      uuid.test(item.id) &&
+      typeof item.area === 'string' &&
+      Object.hasOwn(rules, item.area),
+    '报告条目或功能标识无效。'
+  );
+  ensure(item.rule === undefined || item.rule === rules[item.area].id, '规则标识和功能不匹配。');
+  ensure([1, 2].includes(item.revision), '这份报告使用了尚不支持的规则版本。');
+  ensure(
+    (item.subject === null || (typeof item.subject === 'string' && hash.test(item.subject))) &&
+      (item.condition === null || (typeof item.condition === 'string' && hash.test(item.condition))),
+    '报告的对象或测量条件编号无效。'
+  );
+  ensure(
+    ['probe', 'client', 'manual', 'blockstream', 'mempool', 'fixture'].includes(item.source) &&
+      typeof item.sample === 'boolean' &&
+      (item.source !== 'fixture' || item.sample),
+    '报告的材料来源无效。'
+  );
+  ensure(
+    validTime(item.savedAt) && (item.observedAt === null || validTime(item.observedAt)),
+    '报告的时间无效。'
+  );
+  for (const field of ['component', 'owner'])
+    ensure(
+      typeof item[field] === 'string' &&
+        item[field].length <= 80 &&
+        !/[\u0000-\u001f\u007f]/.test(item[field]),
+      '请使用不超过 80 字的组件和维护人名称。'
+    );
+  const facts = normalizeFacts(item.area, item.facts);
+  ensure(
+    Object.keys(facts).length === Object.keys(item.facts).length &&
+      Object.entries(facts).every(([key, val]) => val === item.facts[key]),
+    '报告包含未支持的证据字段或值。'
+  );
+  const context = {};
+  if (item.context !== undefined) {
+    ensure(object(item.context), '测量条件字段无效。');
+    for (const [name, value] of Object.entries(item.context).sort(([a], [b]) => a.localeCompare(b))) {
+      ensure(
+        Object.hasOwn(conditionLabels, name) && typeof value === 'string' && hash.test(value),
+        '测量条件字段无效。'
+      );
+      context[name] = value;
+    }
+  }
+  const sources = {
+    https: facts.kind === 'client' ? ['client'] : ['probe'],
+    identity: facts.kind === 'material' ? ['manual'] : ['probe'],
+    storage: ['manual'],
+    bitcoin: facts.kind === 'unused' ? ['manual'] : ['blockstream', 'mempool']
+  };
+  ensure(
+    item.source === 'fixture' || sources[item.area].includes(item.source),
+    '材料类型与来源不匹配。'
+  );
+  return {
+    id: item.id,
+    area: item.area,
+    rule: rules[item.area].id,
+    revision: item.revision,
+    subject: item.subject,
+    condition: item.condition,
+    source: item.source,
+    sample: item.sample,
+    context,
+    savedAt: new Date(item.savedAt).toISOString(),
+    observedAt: item.observedAt ? new Date(item.observedAt).toISOString() : null,
+    component: item.component,
+    owner: item.owner,
+    facts
+  };
+}
+export function readProject(input) {
+  ensure(typeof input === 'string' && input.length <= 4_000_000, '报告文件上限为 4 MB。');
+  let data;
+  try {
+    data = JSON.parse(input);
+  } catch {
+    throw new Error('请打开工作台导出的 JSON 报告。');
+  }
+  ensure(
+    object(data) &&
+      data.format === 'pqc-project/1' &&
+      typeof data.project === 'string' &&
+      uuid.test(data.project) &&
+      Array.isArray(data.records) &&
+      data.records.length <= 2000,
+    '无法识别报告格式或记录数量超出范围。'
+  );
+  const records = data.records.map(validateRecord);
+  ensure(new Set(records.map((r) => r.id)).size === records.length, '同一份报告内出现重复记录编号。');
+  return { format: data.format, project: data.project, records };
+}
+
+const decision = (code, summary, next) => ({ code, summary, next });
+// These are the group names covered by r1 and r2 at release. Preserve them when drafting a newer rule.
+const initialHybridGroups = new Set(['secp256r1mlkem768', 'x25519mlkem768', 'secp384r1mlkem1024']);
+const hybrid = (group) => typeof group === 'string' && initialHybridGroups.has(group.toLowerCase());
+
+export function evaluate(record, revision = rules[record.area].revision) {
+  ensure([1, 2].includes(revision), '规则版本不受支持。');
+  const f = record.facts;
+  switch (record.area) {
+    case 'https': {
+      if (f.kind === 'client' && f.trusted === false)
+        return decision(
+          'action',
+          '本机客户端的证书校验失败',
+          '核对域名和证书链，在开启完整校验的条件下重试。'
+        );
+      if (f.stage === 'HelloRetryRequest')
+        return decision(
+          'missing',
+          '服务端请求重试',
+          '让同一客户端完成握手，记录最终选中的组和业务响应。'
+        );
+      if (
+        f.stage === 'ServerHello' &&
+        /^TLS_RSA_WITH_/.test(f.cipher || '') &&
+        /^TLSv1(?:\.[012])?$/.test(f.protocol) &&
+        !/fallback/.test(f.method || '')
+      )
+        return decision(
+          'action',
+          '入口选用了传统 RSA 密钥传输',
+          '盘点旧客户端，再在测试入口验证 TLS 1.3 与目标组。'
+        );
+      if (!['ServerHello', 'Finished'].includes(f.stage) || !f.group)
+        return decision('missing', '最终选择待核对', '补握手阶段、协议和最终组名。');
+      if (f.method === 'classical-fallback' || f.method === 'legacy-only-fallback')
+        return decision('missing', '结果来自传统参数回退', '用同时支持目标混合组的客户端重新核对。');
+      if (f.protocol !== 'TLSv1.3')
+        return decision('missing', '协议或组的适用范围待核对', '补同一入口的 TLS 版本与目标组。');
+      if (!hybrid(f.group)) {
+        if (/^(?:X25519|X448|P-(?:256|384|521)|secp\d+r1|X25519Kyber768Draft00)$/i.test(f.group))
+          return decision(
+            'action',
+            '本次选择传统组或早期草案',
+            '在测试入口核对 CDN 或网关的混合组配置，再用受支持客户端复测。'
+          );
+        return decision(
+          'observed',
+          '已取得组名，需核对该组适用的规范',
+          '核对注册项、协议支持与项目目标。'
+        );
+      }
+      if (f.kind === 'client' && f.stage === 'Finished' && (f.success === false || f.httpStatus >= 400))
+        return decision(
+          'action',
+          '客户端完成握手，业务验收失败',
+          '定位这次测试的业务响应，并以相同客户端与用例复测。'
+        );
+      if (revision === 1) return decision('observed', '服务端选中标准混合组', '保留这次入口选组记录。');
+      if (
+        f.kind === 'client' &&
+        ['client', 'fixture'].includes(record.source) &&
+        f.method === 'default' &&
+        f.stage === 'Finished' &&
+        f.trusted === true &&
+        f.success === true &&
+        f.httpStatus >= 200 &&
+        f.httpStatus < 400 &&
+        record.subject &&
+        record.condition &&
+        record.observedAt
+      ) {
+        return decision(
+          'verified',
+          '该客户端的混合连接与业务请求已核对',
+          '归档这次客户端自报记录，继续核对其他受支持客户端。'
+        );
+      }
+      return decision(
+        'missing',
+        '已见混合组，业务验收仍需证据',
+        '补默认配置下真实客户端的最终组、证书校验与预期业务响应。'
+      );
+    }
+    case 'identity':
+      if (f.trusted === false)
+        return decision('action', '入口证书信任校验失败', '先核对域名、证书有效期和中间证书链。');
+      if (!f.key)
+        return decision('missing', '证书或公钥材料待补', '从实际入口取得叶证书或导入公开材料。');
+      if (revision === 1)
+        return decision('observed', '已识别公钥算法', '核对公钥和签发者在项目中的用途。');
+      if (f.kind === 'material')
+        return decision(
+          'missing',
+          '已读公开材料，部署位置待确认',
+          f.leaf
+            ? '用目标域名取得实际证书和客户端信任校验。'
+            : '从实际使用该公钥的服务或 SSH 配置核对公开材料指纹和用途。'
+        );
+      if (!f.leaf || !f.signature || f.trusted !== true)
+        return decision('missing', '证书链证据待补', '取得叶证书、签发算法及目标客户端的信任结果。');
+      return decision(
+        'observed',
+        '已取得入口证书与探针信任记录',
+        '与签发方核对迁移支持，用实际客户端验证握手签名和兼容性。'
+      );
+    case 'storage':
+      if (f.kind === 'bucket')
+        return decision(
+          'missing',
+          '只取得桶的默认设置',
+          '选一份实际备份，用桶、对象名和版本读取 HeadObject。'
+        );
+      if (f.kind === 'object') {
+        if (!f.mode)
+          return decision('missing', '对象加密字段待补', '读取指定对象版本的服务端加密元数据。');
+        if (
+          revision === 2 &&
+          (!record.subject ||
+            !record.condition ||
+            (['aws:kms', 'aws:kms:dsse'].includes(f.mode) && !f.reference))
+        )
+          return decision(
+            'missing',
+            '已读对象设置，关联材料待补',
+            '补桶、对象名、版本上下文，以及该对象实际返回的密钥引用。'
+          );
+        return decision(
+          'observed',
+          '已读取指定材料的服务端加密模式',
+          '核对该对象的密钥来源，并另查上传应用的加密路径。'
+        );
+      }
+      if (!f.spec || !f.usage || (revision === 2 && !record.subject))
+        return decision(
+          'missing',
+          '密钥对象或用途待确认',
+          '补这把密钥的 DescribeKey，保留 KeyId 或 ARN、KeySpec 和 KeyUsage。'
+        );
+      if (revision >= 2 && ['Disabled', 'PendingDeletion', 'Unavailable'].includes(f.state))
+        return decision(
+          'action',
+          '这把密钥处于不可用或待删除状态',
+          '核对实际使用它的备份与恢复依赖，验证授权的读取路径。'
+        );
+      return decision(
+        'observed',
+        '已识别密钥能力及允许用途',
+        '用对应对象元数据或应用使用记录核实实际用途。'
+      );
+    case 'bitcoin':
+      if (f.kind === 'unused')
+        return decision(
+          'notApplicable',
+          '项目声明当前不使用比特币收款',
+          '启用链上收款时，选一张测试订单核对相应输出。'
+        );
+      if (f.kind === 'address')
+        return decision('missing', '已取得单一地址的观察', '用商家订单记录找出收款交易和输出编号。');
+      if (
+        !f.confirmed ||
+        f.unknown ||
+        f.pending ||
+        ![f.open, f.spent, f.unknown, f.pending].every(Number.isSafeInteger)
+      )
+        return decision('missing', '交易或花费状态待核对', '补同一主网输出的确认与花费记录。');
+      if (revision === 2 && (!f.selected || !record.subject))
+        return decision('missing', '已查交易，订单的输出待定位', '从收款系统取得 TXID 和对应输出编号。');
+      if (f.spent > 0 && f.open === 0)
+        return decision('observed', '所查输出已花费', '作为历史样例归档，单独核对仍未花费的订单输出。');
+      if (f.unknownScripts || !Number.isSafeInteger(f.keys))
+        return decision(
+          'missing',
+          '已读花费状态，脚本类型待核对',
+          '用钱包记录核对该输出的锁定条件与公钥可见性。'
+        );
+      if (f.selected && f.open === 1 && f.keys > 0)
+        return decision(
+          'action',
+          '未花费的指定输出直接公开公钥',
+          '先用商家账本确认归属，向钱包维护者核对可用的迁移路径。'
+        );
+      if (f.open === 0 && f.spent === 0)
+        return decision('observed', '所查输出没有可花费的金额', '核对钱包记录中的实际收款输出。');
+      return decision(
+        'observed',
+        '已读取收款输出状态',
+        '核对订单映射、公钥可见情况与钱包支持的签名规则。'
+      );
+  }
+}
+
+export function shortSubject(record) {
+  return record.subject ? record.subject.slice(0, 12) : '对象标识待补';
+}
+export function compareRecords(a, b) {
+  if (
+    a.area !== b.area ||
+    !a.subject ||
+    !b.subject ||
+    a.subject !== b.subject ||
+    a.sample !== b.sample
+  ) {
+    return {
+      label: '对象不可比',
+      changes: [],
+      detail: '请核对功能、对象编号和材料来源，演示记录单独比较。'
+    };
+  }
+  if (!a.observedAt || !b.observedAt)
+    return { label: '需补采集时间', changes: [], detail: '文件打开时间只代表读取材料的时间。' };
+  if (a.condition !== b.condition || !a.condition || a.source !== b.source) {
+    const changed = Object.keys(conditionLabels)
+      .filter((name) => a.context?.[name] !== b.context?.[name])
+      .map((name) => conditionLabels[name]);
+    return {
+      label: '测量条件不同或待补',
+      changes: [],
+      detail: changed.length
+        ? '需要对齐的条件为' + changed.join('、') + '。'
+        : '对齐节点、提供方、客户端、测量方式或对象版本后再比。'
+    };
+  }
+  const changes = Object.keys(labels).filter((k) => a.facts[k] !== b.facts[k]);
+  if (Date.parse(b.observedAt) <= Date.parse(a.observedAt))
+    return {
+      label: '没有更新的采集记录',
+      changes: [],
+      detail: '采集时间相同或更早，可能命中上游缓存。'
+    };
+  return {
+    label: changes.length ? '观测字段发生变化' : '本次观察相同',
+    changes,
+    detail: '两份材料已按同一版规则判断。配置变化的原因仍需对应变更记录。'
+  };
+}
+
+export function taskForRecord(record) {
+  const f = record.facts;
+  if (record.area === 'https') {
+    const code = evaluate(record).code;
+    return migrationTasks[
+      f.stage === 'HelloRetryRequest'
+        ? 'tlsRetry'
+        : code === 'action' && !hybrid(f.group)
+          ? 'tlsClassical'
+          : hybrid(f.group)
+            ? 'tlsSelected'
+            : 'tlsEvidence'
+    ];
+  }
+  if (record.area === 'identity')
+    return migrationTasks[
+      f.kind === 'material'
+        ? 'localKey'
+        : f.trusted === false
+          ? 'certTrust'
+          : f.leaf
+            ? 'certCheck'
+            : 'certMissing'
+    ];
+  if (record.area === 'storage') {
+    if (f.kind === 'bucket') return migrationTasks.bucket;
+    if (f.kind === 'object')
+      return migrationTasks[f.mode?.startsWith('aws:kms') ? 'objectKms' : 'objectOther'];
+    return migrationTasks[
+      f.spec?.startsWith('RSA_') && f.usage === 'ENCRYPT_DECRYPT' ? 'rsaWrap' : 'keyUse'
+    ];
+  }
+  if (f.kind === 'unused')
+    return { owner: '收款系统维护者', verify: '启用链上收款后，保存一笔测试订单的交易与输出记录。' };
+  return migrationTasks[
+    f.spent > 0 && f.open === 0 && !f.unknown && !f.pending ? 'bitcoinHistory' : 'bitcoinCheck'
+  ];
+}
+
+export function markdown(project) {
+  const clean = (s) => String(s).replace(/[\\\x60*_#<>\[\]|!()]/g, (c) => '\\' + c);
+  const lines = ['# 密码学升级任务', ''];
+  for (const r of project.records) {
+    const rule = rules[r.area],
+      old = evaluate(r, r.revision),
+      now = evaluate(r),
+      task = taskForRecord(r);
+    lines.push(
+      '## ' + rule.title + ' · ' + (r.sample ? '演示 · ' : '') + clean(r.component || shortSubject(r)),
+      '',
+      '- 对象编号 ' + (r.subject || '待补'),
+      '- 维护人 ' + clean(r.owner || '待认领'),
+      '- 采集时间 ' + (r.observedAt || '待补'),
+      '- 来源 ' + r.source,
+      '- 当时结论（r' + r.revision + '） ' + old.summary,
+      '- 当前结论（r' + rule.revision + '） ' + now.summary,
+      '- 修改位置 ' + task.owner,
+      '- 下一步 ' + now.next,
+      '- 验收方法 ' + task.verify,
+      '- 观测字段 ' +
+        Object.entries(r.facts)
+          .map(([name, value]) => (labels[name] || name) + ' ' + clean(value))
+          .join(' / '),
+      '- 规则 ' + rule.id,
+      '- 依据 ' + catalog.sources[rule.source].url,
+      ''
+    );
+  }
+  return lines.join('\n');
+}

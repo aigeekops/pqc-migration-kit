@@ -1,0 +1,53 @@
+name: Test and deploy GitHub Pages
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test evidence and migration rules
+        run: node --test test/*.test.mjs
+      - name: Test standards comparison
+        run: python3 -B -m unittest discover -s test -p 'test_*.py'
+      - name: Check browser module syntax
+        run: |
+          for module in web/*.mjs; do node --check "$module"; done
+      - name: Configure public TLS measurements
+        if: github.event_name == 'push'
+        env:
+          TLS_PROBE_URL: ${{ vars.TLS_PROBE_URL }}
+        run: node scripts/configure-probe.mjs
+      - name: Package the static website
+        if: github.event_name == 'push'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy the verified artifact
+        id: deployment
+        uses: actions/deploy-pages@v5

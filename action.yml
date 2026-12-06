@@ -1,0 +1,29 @@
+name: Replay a cryptography upgrade report
+description: Re-evaluate a saved project locally and report comparable regressions
+inputs:
+  report:
+    description: Path to an exported project JSON inside the caller workspace
+    required: true
+  fail-on-regression:
+    description: Fail when the latest comparable real measurement regresses from verified to action
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '24'
+    - name: Replay the saved report
+      shell: bash
+      env:
+        REPORT_FILE: ${{ inputs.report }}
+        FAIL_REGRESSION: ${{ inputs.fail-on-regression }}
+      run: |
+        set -euo pipefail
+        args=()
+        case "$FAIL_REGRESSION" in
+          true) args+=(--fail-on-regression) ;;
+          false) ;;
+          *) exit 2 ;;
+        esac
+        node "$GITHUB_ACTION_PATH/scripts/replay-report.mjs" "$REPORT_FILE" "${args[@]}"

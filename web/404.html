@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>打开网站报告 · 密码学升级工具箱</title>
+    <style>
+      body {
+        max-width: 40rem;
+        margin: 12vh auto;
+        padding: 1rem;
+        color: #142d45;
+        font:
+          1rem/1.6 system-ui,
+          sans-serif;
+      }
+      h1 {
+        font-size: 1.5rem;
+      }
+      a {
+        color: #00545d;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1 id="status">正在打开网站报告…</h1>
+      <a id="home" href="./">返回网站检查</a>
+    </main>
+    <noscript>打开域名报告需要启用 JavaScript。</noscript>
+    <script type="module">
+      const url = new URL(location.href);
+      const path = new URL(url);
+      path.pathname = path.pathname.replace(/\/+$/, '');
+      const base = new URL('.', path);
+      document.getElementById('home').href = base.href;
+      try {
+        const { domainInUrl } = await import(new URL('./site-route.mjs', base));
+        const target = new URL(url);
+        target.hash = '';
+        const domain = domainInUrl(target, base);
+        if (domain && target.pathname !== base.pathname && !target.pathname.endsWith('/404.html')) {
+          if (/^#\/(?:https|identity|storage|bitcoin|reports|updates)(?:\/|$)/.test(url.hash)) {
+            base.hash = url.hash;
+          } else {
+            base.searchParams.set('site', domain);
+          }
+          location.replace(base);
+        } else {
+          document.getElementById('status').textContent = '找不到这个页面';
+        }
+      } catch {
+        document.getElementById('status').textContent = '找不到这个页面';
+      }
+    </script>
+  </body>
+</html>

@@ -1,0 +1,190 @@
+{
+  "bip0141": "d72409335872a32494f75e7547589abf4b3b23b6beebe6bc6999c7a84b135e2c",
+  "bip0341": "463690d4c409587759c0ff6e8b8fc3a2bf6cb2cdda0c06ff193d317e0ed898ec",
+  "ecosystem": {
+    "aws_kms": {
+      "KeySpec": [
+        "ECC_NIST_EDWARDS25519",
+        "ECC_NIST_P256",
+        "ECC_NIST_P384",
+        "ECC_NIST_P521",
+        "ECC_SECG_P256K1",
+        "HMAC_224",
+        "HMAC_256",
+        "HMAC_384",
+        "HMAC_512",
+        "ML_DSA_44",
+        "ML_DSA_65",
+        "ML_DSA_87",
+        "ML_KEM_1024",
+        "ML_KEM_512",
+        "ML_KEM_768",
+        "RSA_2048",
+        "RSA_3072",
+        "RSA_4096",
+        "SM2",
+        "SYMMETRIC_DEFAULT"
+      ],
+      "KeyUsageType": [
+        "ENCAPSULATE_DECAPSULATE",
+        "ENCRYPT_DECRYPT",
+        "GENERATE_VERIFY_MAC",
+        "KEY_AGREEMENT",
+        "SIGN_VERIFY"
+      ]
+    },
+    "cabf_tls_baseline": "655c65d1a07661fbe54ac617e48fcb69e8f549c8b7b216ca823fdc226310af62",
+    "cloudflare_origin": "0a35a55ee813b9d9c35c4e749cd76cc45d90ac56662f74a071c022851f979171"
+  },
+  "fips203": {
+    "errata_sha256": {
+      "https://csrc.nist.gov/files/pubs/fips/203/final/docs/fips-203-potential-updates.xlsx": "edf899c89762449f43d7713883caeefc2e4ae9ae98d5a76b339547db22cb3ac7"
+    },
+    "pub-history-container": "08/24/23: FIPS 203 (Draft) 08/13/24: FIPS 203 (Final)",
+    "pub-planning-note": "We've identified an issue that will be corrected in a future update/revision of this publication. For details, see the \"Errata (potential updates)\" spreadsheet listed under \"Documentation.\"",
+    "pub-release-date": "August 13, 2024",
+    "pub-title": "Module-Lattice-Based Key-Encapsulation Mechanism Standard"
+  },
+  "fips204": {
+    "errata_sha256": {
+      "https://csrc.nist.gov/files/pubs/fips/204/final/docs/fips-204-potential-updates.xlsx": "5bc93ce63bc647e6d1d456cb2d3a171426c15aca4a7a0e0edd40d08b7a34c793"
+    },
+    "pub-history-container": "08/24/23: FIPS 204 (Draft) 08/13/24: FIPS 204 (Final)",
+    "pub-planning-note": "(7/31/26) See the errata (potential updates) spreadsheet under \"Documentation\" for a list of several minor issues that will be corrected in a future update/revision of this publication. (1/31/25) An FAQ for PQC FIPS is now available.",
+    "pub-release-date": "August 13, 2024",
+    "pub-title": "Module-Lattice-Based Digital Signature Standard"
+  },
+  "fips205": {
+    "errata_sha256": {},
+    "pub-history-container": "08/24/23: FIPS 205 (Draft) 08/13/24: FIPS 205 (Final)",
+    "pub-planning-note": "",
+    "pub-release-date": "August 13, 2024",
+    "pub-title": "Stateless Hash-Based Digital Signature Standard"
+  },
+  "iana_groups": {
+    "25497": {
+      "Description": "X25519Kyber768Draft00 (OBSOLETE)",
+      "Recommended": "D",
+      "Reference": "[draft-tls-westerbaan-xyber768d00-02]; [RFC 10024]"
+    },
+    "25498": {
+      "Description": "SecP256r1Kyber768Draft00 (OBSOLETE)",
+      "Recommended": "D",
+      "Reference": "[draft-kwiatkowski-tls-ecdhe-kyber-01]; [RFC 10024]"
+    },
+    "4585": {
+      "Description": "SecP256r1MLKEM512",
+      "Recommended": "N",
+      "Reference": "[draft-rosomakho-tls-ecdhe-mlkem512-00]"
+    },
+    "4586": {
+      "Description": "MLKEM512X25519",
+      "Recommended": "N",
+      "Reference": "[draft-rosomakho-tls-ecdhe-mlkem512-00]"
+    },
+    "4587": {
+      "Description": "SecP256r1MLKEM768",
+      "Recommended": "N",
+      "Reference": "[RFC 10024]"
+    },
+    "4588": {
+      "Description": "X25519MLKEM768",
+      "Recommended": "Y",
+      "Reference": "[RFC 10024]"
+    },
+    "4589": {
+      "Description": "SecP384r1MLKEM1024",
+      "Recommended": "N",
+      "Reference": "[RFC 10024]"
+    },
+    "4590": {
+      "Description": "curveSM2MLKEM768",
+      "Recommended": "N",
+      "Reference": "[draft-yang-tls-hybrid-sm2-mlkem-03]"
+    },
+    "4591": {
+      "Description": "MLKEM1024X448",
+      "Recommended": "N",
+      "Reference": "[draft-preussmattsson-tls-mlkem1024-x448-01]"
+    },
+    "512": {
+      "Description": "MLKEM512",
+      "Recommended": "N",
+      "Reference": "[RFC-ietf-tls-mlkem-10]"
+    },
+    "513": {
+      "Description": "MLKEM768",
+      "Recommended": "N",
+      "Reference": "[RFC-ietf-tls-mlkem-10]"
+    },
+    "514": {
+      "Description": "MLKEM1024",
+      "Recommended": "N",
+      "Reference": "[RFC-ietf-tls-mlkem-10]"
+    }
+  },
+  "ietf": {
+    "pqc_title_matches": {
+      "rfc10024": "Post-Quantum Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS 1.3",
+      "rfc10042": "Post-Quantum/Traditional Hybrid Key Exchange with the Module-Lattice-Based Key-Encapsulation Mechanism for Use in SSH",
+      "rfc10073": "Composite Module-Lattice-Based Digital Signature Algorithm (ML-DSA) for Use in X.509 Public Key Infrastructure",
+      "rfc10082": "Composite Module-Lattice-Based Digital Signature Algorithm (ML-DSA) for Use in the Cryptographic Message Syntax (CMS)",
+      "rfc8784": "Mixing Preshared Keys in the Internet Key Exchange Protocol Version 2 (IKEv2) for Post-quantum Security",
+      "rfc9794": "Terminology for Post-Quantum Traditional Hybrid Schemes",
+      "rfc9814": "Use of the SLH-DSA Signature Algorithm in the Cryptographic Message Syntax (CMS)",
+      "rfc9867": "Mixing Preshared Keys in the IKE_INTERMEDIATE and CREATE_CHILD_SA Exchanges of the Internet Key Exchange Protocol Version 2 (IKEv2) for Post-Quantum Security",
+      "rfc9881": "Internet X.509 Public Key Infrastructure -- Algorithm Identifiers for the Module-Lattice-Based Digital Signature Algorithm (ML-DSA)",
+      "rfc9882": "Use of the ML-DSA Signature Algorithm in the Cryptographic Message Syntax (CMS)",
+      "rfc9909": "Internet X.509 Public Key Infrastructure -- Algorithm Identifiers for the Stateless Hash-Based Digital Signature Algorithm (SLH-DSA)",
+      "rfc9935": "Internet X.509 Public Key Infrastructure - Algorithm Identifiers for the Module-Lattice-Based Key-Encapsulation Mechanism (ML-KEM)",
+      "rfc9936": "Use of ML-KEM in the Cryptographic Message Syntax (CMS)",
+      "rfc9958": "Post-Quantum Cryptography for Engineers",
+      "rfc9964": "ML-DSA for JSON Object Signing and Encryption (JOSE) and CBOR Object Signing and Encryption (COSE)",
+      "rfc9980": "Post-Quantum Cryptography in OpenPGP"
+    },
+    "tracked": {
+      "rfc10024": {
+        "obsoleted-by": [],
+        "status": "PROPOSED STANDARD",
+        "title": "Post-Quantum Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS 1.3",
+        "updated-by": []
+      },
+      "rfc10073": {
+        "obsoleted-by": [],
+        "status": "PROPOSED STANDARD",
+        "title": "Composite Module-Lattice-Based Digital Signature Algorithm (ML-DSA) for Use in X.509 Public Key Infrastructure",
+        "updated-by": []
+      },
+      "rfc9846": {
+        "obsoleted-by": [],
+        "status": "PROPOSED STANDARD",
+        "title": "The Transport Layer Security (TLS) Protocol Version 1.3",
+        "updated-by": []
+      },
+      "rfc9881": {
+        "obsoleted-by": [],
+        "status": "PROPOSED STANDARD",
+        "title": "Internet X.509 Public Key Infrastructure -- Algorithm Identifiers for the Module-Lattice-Based Digital Signature Algorithm (ML-DSA)",
+        "updated-by": []
+      },
+      "rfc9909": {
+        "obsoleted-by": [],
+        "status": "PROPOSED STANDARD",
+        "title": "Internet X.509 Public Key Infrastructure -- Algorithm Identifiers for the Stateless Hash-Based Digital Signature Algorithm (SLH-DSA)",
+        "updated-by": []
+      },
+      "rfc9935": {
+        "obsoleted-by": [],
+        "status": "PROPOSED STANDARD",
+        "title": "Internet X.509 Public Key Infrastructure - Algorithm Identifiers for the Module-Lattice-Based Key-Encapsulation Mechanism (ML-KEM)",
+        "updated-by": []
+      }
+    }
+  },
+  "nist_programme_fips_numbers": [
+    "203",
+    "204",
+    "205",
+    "206"
+  ]
+}
