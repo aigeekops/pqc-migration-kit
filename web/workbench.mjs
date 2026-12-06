@@ -1,4 +1,8 @@
+import { writeText, writeAttribute, optionLabel } from './language-ui.mjs';
+import { translate, language, languageUrl, message } from './i18n.mjs';
+import { detailPanel } from './detail-panel.mjs';
 import catalog from './standards.mjs';
+import comparison from './standards-status.json' with { type: 'json' };
 import {
   rules,
   releases,
@@ -10,7 +14,8 @@ import {
   taskForRecord,
   readProject,
   emptyProject,
-  markdown
+  markdown,
+  assignmentText
 } from './reports.mjs';
 import { examples, exampleOptions } from './cases.mjs';
 import { selectStory, pauseStory } from './story.mjs';
@@ -41,7 +46,7 @@ let currentArea,
   visibleRecords = 12;
 const node = (tag, value, className) => {
   const el = document.createElement(tag);
-  if (value != null) el.textContent = value;
+  if (value != null) writeText(el, value);
   if (className) el.className = className;
   return el;
 };
@@ -64,7 +69,7 @@ function reportName(p) {
   return (p.project === demoProject ? '历史报告演示' : '项目') + ' · ' + p.project.slice(0, 8);
 }
 function status(text) {
-  $('file-status').textContent = text;
+  writeText($('file-status'), text);
 }
 function valueText(v) {
   return v == null ? '待补' : typeof v === 'boolean' ? (v ? '是' : '否') : String(v);
@@ -88,11 +93,6 @@ function factsTable(facts) {
   }
   return table;
 }
-function expand(title) {
-  const el = node('details', null, 'report-details');
-  el.append(node('summary', title));
-  return el;
-}
 function identityList(group) {
   return group.length ? group.join(' · ') : '未指定';
 }
@@ -111,16 +111,22 @@ function addSaveButton(controls, feedback, identity, records) {
       if (project.project === identity) {
         project = updated;
         updateCount();
+        if (currentArea === 'reports') displayRecords();
       }
-      btn.textContent = '已保存到项目报告';
-      feedback.textContent =
-        '已保存 ' + records.length + ' 项' + (persistence ? '' : '到当前窗口，请导出 JSON');
+      writeText(btn, '已保存到项目报告');
+      assign.hidden = true;
+      controls.append(link('项目报告', '#/reports'));
+      writeText(
+        feedback,
+        '已保存 ' + records.length + ' 项' + (persistence ? '' : '到当前窗口，请导出 JSON')
+      );
     } catch (e) {
-      feedback.textContent = e.message;
+      writeText(feedback, e.message);
       btn.disabled = false;
     }
   });
-  controls.append(btn);
+  const assign = button('填写归属', () => $('assignment').showModal(), 'quiet-action');
+  controls.append(btn, assign);
 }
 
 export async function saveSiteObservations(host, items) {
@@ -132,9 +138,9 @@ export async function saveSiteObservations(host, items) {
       items.map(([area, facts, options]) => makeRecord(identity, area, facts, options))
     );
     addSaveButton(host, feedback, identity, records);
-    host.append(link('项目报告', '#/reports'), feedback);
+    host.append(feedback);
   } catch (e) {
-    feedback.textContent = e.message;
+    writeText(feedback, e.message);
     host.append(feedback);
   }
 }
@@ -145,8 +151,7 @@ export async function capture(host, area, facts, options = {}, compact = false) 
   host.append(panel);
   try {
     const record = await makeRecord(identity, area, facts, options);
-    const result = evaluate(record),
-      rule = rules[area];
+    const result = evaluate(record);
     if (!compact) panel.append(statusBadge(result), summaryText(result), node('p', result.next));
     const controls = node('div', null, 'small-tools');
     const feedback = node('span', '', 'feedback');
@@ -157,27 +162,23 @@ export async function capture(host, area, facts, options = {}, compact = false) 
       owner: $('owner').value.trim() || record.owner
     });
     const copy = button('复制交接任务', async () => {
-      const body = markdown({ records: [withAssignment()] });
+      const body = markdown({ records: [withAssignment()] }, language);
       try {
         await navigator.clipboard.writeText(body);
-        feedback.textContent = '交接任务已复制。';
+        writeText(feedback, '交接任务已复制。');
       } catch {
         const box = node('textarea');
         box.readOnly = true;
         box.value = body;
-        box.setAttribute('aria-label', '交接任务');
+        writeAttribute(box, 'aria-label', '交接任务');
         panel.append(box);
         box.focus();
         box.select();
-        feedback.textContent = '交接任务已选中，可手动复制。';
+        writeText(feedback, '交接任务已选中，可手动复制。');
       }
     });
     addSaveButton(controls, feedback, identity, [record]);
-    controls.append(
-      copy,
-      link('查看规则 r' + rule.revision, '#/updates/' + area),
-      link('项目报告', '#/reports')
-    );
+    controls.append(copy);
     panel.append(
       node(
         'p',
@@ -187,16 +188,14 @@ export async function capture(host, area, facts, options = {}, compact = false) 
       controls,
       feedback
     );
-    const detail = expand('本次核对的字段');
-    detail.append(factsTable(record.facts));
-    if (!compact) panel.append(detail);
+    if (!compact) panel.append(detailPanel('本次核对的字段', factsTable(record.facts)));
   } catch (e) {
-    panel.textContent = e.message;
+    writeText(panel, e.message);
   }
 }
 
 function updateCount() {
-  $('report-count').textContent = String(project.records.length);
+  writeText($('report-count'), String(project.records.length));
   for (const id of ['export-json', 'export-md']) $(id).disabled = project.records.length === 0;
 }
 function comparePanel(before, after) {
@@ -236,7 +235,12 @@ function recordCard(r, records) {
   const card = node('article', null, 'entry');
   const head = node('div', null, 'entry-head');
   head.append(
-    node('h3', (r.sample ? '演示 · ' : '') + (r.component || rule.title)),
+    node(
+      'h3',
+      (locale) =>
+        (r.sample ? translate('演示', locale) + ' · ' : '') +
+        (assignmentText(r, 'component', locale) || translate(rule.title, locale))
+    ),
     statusBadge(result)
   );
   card.append(
@@ -246,15 +250,25 @@ function recordCard(r, records) {
     node('p', '下一步　' + result.next)
   );
   card.append(node('p', '验收方法　' + taskForRecord(r).verify));
-  if (r.owner) card.append(node('p', '维护人　' + r.owner));
-  const detail = expand('证据、规则和前后比较');
+  if (r.owner)
+    card.append(
+      node(
+        'p',
+        (locale) =>
+          translate('维护人', locale) +
+          (locale === 'en' ? ': ' : '　') +
+          assignmentText(r, 'owner', locale)
+      )
+    );
+  const detail = node('div');
   detail.append(
     node(
       'p',
-      '采集时间　' +
-        (r.observedAt ? formatTime(r.observedAt) : '待补') +
-        ' · 保存时间　' +
+      message(
+        '采集时间　{0} · 保存时间　{1}',
+        r.observedAt ? formatTime(r.observedAt) : '待补',
         formatTime(r.savedAt)
+      )
     )
   );
   detail.append(node('h4', '同一份证据的规则重评'));
@@ -284,10 +298,10 @@ function recordCard(r, records) {
     : [];
   if (peers.length) {
     const select = node('select');
-    select.setAttribute('aria-label', '用于比较的早期记录');
+    writeAttribute(select, 'aria-label', '用于比较的早期记录');
     peers.forEach((p, i) =>
       select.add(
-        new Option(
+        optionLabel(
           (p.observedAt ? formatTime(p.observedAt) : '采集时间待补') +
             ' · ' +
             sources[p.source] +
@@ -331,7 +345,7 @@ function recordCard(r, records) {
   }
   if (r.area === 'bitcoin' && r.facts.order)
     detail.append(node('p', '这项订单映射由商家填写，链上索引只提供输出和花费状态。'));
-  card.append(detail);
+  card.append(detailPanel('证据、规则和前后比较', detail));
   return card;
 }
 function displayRecords() {
@@ -378,7 +392,7 @@ async function displayProjects() {
   const select = $('project-select');
   select.replaceChildren();
   for (const p of projects)
-    select.add(new Option(reportName(p) + '（' + p.records.length + ' 条）', p.project));
+    select.add(optionLabel(reportName(p) + '（' + p.records.length + ' 条）', p.project));
   select.value = project.project;
   updateCount();
   displayRecords();
@@ -469,8 +483,108 @@ $('export-json').onclick = () =>
 $('export-md').onclick = () =>
   handle(async () => {
     await displayProjects();
-    download(markdown(project), 'text/markdown;charset=utf-8', 'md');
+    download(markdown(project, language), 'text/markdown;charset=utf-8', 'md');
   });
+
+const sourceTypes = {
+  nist: 'NIST 正式标准',
+  rfc: 'IETF 已发布 RFC',
+  iana: 'IANA 登记表',
+  bip: '主网已部署的 BIP',
+  ecosystem: '公共证书基线',
+  vendor: '官方接口或部署文档'
+};
+
+function showStandards(area) {
+  const states = {
+    matches: '上次比对与采用版本一致',
+    changed: '官方来源有变化，正在等待规则复核',
+    unavailable: '本次未能核实全部来源',
+    unchecked: '尚无自动比对记录'
+  };
+  const matchingBaseline =
+    comparison.version === catalog.version && comparison.reviewedOn === catalog.reviewedOn;
+  const state = matchingBaseline ? states[comparison.state] : states.unchecked;
+  const checked = matchingBaseline && comparison.checkedAt ? new Date(comparison.checkedAt) : null;
+  const meta = $('standards-meta');
+  const dated = node(
+    'p',
+    (locale) => translate('采用版本核对日期', locale) + ' ' + catalog.reviewedOn
+  );
+  meta.replaceChildren(dated, node('strong', state || states.unchecked));
+  if (checked && Number.isFinite(checked.getTime())) {
+    meta.append(
+      node(
+        'p',
+        (locale) =>
+          translate('最近比对官方来源', locale) +
+          ' ' +
+          checked.toISOString().slice(0, 16).replace('T', ' ') +
+          ' UTC'
+      )
+    );
+    if (Date.now() - checked.getTime() > 2 * 86400000)
+      meta.append(node('p', '上次比对已超过两天，等待刷新'));
+  }
+  if (matchingBaseline && comparison.state === 'changed')
+    meta.append(node('p', comparison.changes.join(' · ')));
+  const filters = $('standards-filter');
+  filters.replaceChildren();
+  for (const key of ['', ...areas]) {
+    const tab = link(
+      key === 'https' ? '网站检查' : key ? rules[key].title : '全部',
+      '#/standards' + (key ? '/' + key : '')
+    );
+    if (key === area) tab.setAttribute('aria-current', 'page');
+    filters.append(tab);
+  }
+  const list = $('standards-list');
+  list.replaceChildren();
+  for (const key of area === 'https' ? ['https', 'identity'] : area ? [area] : areas) {
+    const rule = rules[key];
+    const group = node('section', null, 'standards-group');
+    const name = node('h2', rule.title);
+    const revision = node(
+      'p',
+      (locale) => translate('采用规则', locale) + ' · ' + rule.id + ' / r' + rule.revision,
+      'entry-meta'
+    );
+    group.append(name, revision);
+    const rows = node('ul');
+    for (const id of catalog.areas[key === 'https' ? 'tls' : key]) {
+      const source = catalog.sources[id];
+      const row = node('li');
+      row.append(
+        link(source.label, source.url),
+        node('small', sourceTypes[source.kind]),
+        node('p', source.use)
+      );
+      rows.append(row);
+    }
+    group.append(rows);
+    if (key === 'bitcoin' && comparison.bitcoinProposals?.length) {
+      const watch = node('div', null, 'proposal-watch');
+      watch.append(node('h3', '跟踪中的提案'));
+      for (const proposal of comparison.bitcoinProposals) {
+        const row = node('p');
+        row.append(
+          link('BIP ' + proposal.number + ' · ' + proposal.title, proposal.url),
+          node('small', proposal.status === 'Draft' ? '草案' : proposal.status)
+        );
+        watch.append(row);
+      }
+      group.append(watch);
+    }
+    list.append(group);
+  }
+  list.append(
+    node(
+      'p',
+      '官方来源发生变化时会更新比对状态。涉及判定的变更须核对适用条件并回放样例，发布后可用原证据重新评估。',
+      'field-note'
+    )
+  );
+}
 
 function showUpdates(area) {
   const filters = $('update-filter');
@@ -490,7 +604,27 @@ function showUpdates(area) {
         node('h2', release.title),
         node('p', release.note)
       );
-      if (release.video) item.append(link('观看首版原理短片', release.video));
+      if (release.video) {
+        const player = node('video');
+        player.controls = true;
+        player.playsInline = true;
+        player.preload = 'none';
+        player.src = release.video;
+        const track = node('track');
+        track.kind = 'subtitles';
+        track.srclang = 'en';
+        track.label = 'English';
+        track.src = './media/four-crypto-checks.en.vtt';
+        player.append(track);
+        const selectCaptions = () => {
+          track.track.mode = language === 'en' ? 'showing' : 'disabled';
+        };
+        player.addEventListener('loadedmetadata', selectCaptions);
+        selectCaptions();
+        const clip = detailPanel('观看首版原理短片', player, link('下载原版短片', release.video));
+        clip.querySelector('dialog').addEventListener('close', () => player.pause());
+        item.append(clip);
+      }
       list.append(item);
     }
     for (const [k, r] of Object.entries(release.entries || {})) {
@@ -504,7 +638,7 @@ function showUpdates(area) {
         ),
         node('h2', r.title),
         node('p', r.change),
-        node('p', '对旧报告的影响　' + r.impact),
+        node('p', message('对旧报告的影响　{0}', r.impact)),
         sourceLink(r)
       );
       const related = project.records.filter(
@@ -515,6 +649,11 @@ function showUpdates(area) {
     }
   }
 }
+window.addEventListener('pqc:language', () => {
+  for (const video of $('changes').querySelectorAll('video'))
+    if (video.textTracks[0]) video.textTracks[0].mode = language === 'en' ? 'showing' : 'disabled';
+});
+
 function showCases(area) {
   $('case-preview').hidden = true;
   $('case-preview').replaceChildren();
@@ -558,13 +697,14 @@ const aliases = {
   https: 'https/tool'
 };
 function route() {
+  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   const url = new URL(location.href);
   const domain = domainInUrl(url);
   if (domain) {
     const canonical = reportUrl(domain);
     if (canonical.href !== url.href) history.replaceState(null, '', canonical);
   } else if (url.hash && url.pathname !== appBase.pathname) {
-    const tab = new URL(appBase);
+    const tab = languageUrl(appBase, url.searchParams.get('lang'));
     tab.hash = url.hash;
     history.replaceState(null, '', tab);
   }
@@ -574,10 +714,28 @@ function route() {
     hash.replace(/^\/+/, '') ||
     'https'
   ).split('/');
-  const page = [...areas, 'reports', 'updates'].includes(requested) ? requested : 'https';
+  const page = [...areas, 'reports', 'updates', 'standards'].includes(requested)
+    ? requested
+    : 'https';
   const feature = areas.includes(page);
+  const skip = document.querySelector('.skip');
+  const destination = domain ? 'site-report' : !feature ? page + '-page' : null;
+  skip.href = destination ? '#' + destination : '#/' + page + '/tool';
+  writeText(skip, destination ? '跳到主要内容' : '跳到检查工具');
+  skip.onclick = destination
+    ? (event) => {
+        event.preventDefault();
+        const target = $(destination);
+        target.tabIndex = -1;
+        target.focus();
+      }
+    : null;
   $('feature').hidden = !feature;
   $('reports-page').hidden = page !== 'reports';
+  $('standards-page').hidden = page !== 'standards';
+  $('story-guide').hidden = !feature || Boolean(domain);
+  $('area-standards').href = '#/standards' + (feature ? '/' + page : '');
+  $('area-updates').href = '#/updates' + (feature ? '/' + page : '');
   $('updates-page').hidden = page !== 'updates';
   for (const nav of document.querySelectorAll('[data-nav]')) {
     if (nav.dataset.nav === page) nav.setAttribute('aria-current', 'page');
@@ -590,32 +748,63 @@ function route() {
       selectStory(page);
       showCases(page);
     }
-    $('feature-name').textContent = rules[page].title;
-    [$('tool-heading').textContent, $('tool-intro').textContent] = featureCopy[page];
-    document.querySelector('.skip').href = '#/' + page + '/tool';
-    $('area-updates').href = '#/updates/' + page;
-    if (part === 'story' || hash === 'method') {
-      $('story-guide').open = true;
+    writeText($('feature-name'), rules[page].title);
+    writeText($('tool-heading'), featureCopy[page][0]);
+    writeText($('tool-intro'), featureCopy[page][1]);
+    $('jump-to-check').href = '#/' + page + '/tool';
+    writeText(
+      $('jump-to-check'),
+      {
+        https: '直接检查网站',
+        identity: '检查我的公钥或证书',
+        storage: '检查我的配置',
+        bitcoin: '检查我的收款'
+      }[page]
+    );
+    if (part === 'story' || hash === 'method')
       requestAnimationFrame(() => $('story-guide').scrollIntoView({ block: 'start' }));
-    } else if (currentArea !== page) $('story-guide').open = false;
-    if (part === 'material') requestAnimationFrame(() => $('public-key').focus());
-    if (part === 'tool' || part === 'material') requestAnimationFrame(() => $('tool').focus());
+    if (part === 'tool' || part === 'material') requestAnimationFrame(() => focusTool(page));
   } else {
     pauseStory();
+    if (page === 'standards') showStandards(areas.includes(part) ? part : '');
     if (page === 'updates') showUpdates(areas.includes(part) ? part : '');
     if (page === 'reports') handle(displayProjects);
   }
   if (!['tool', 'material', 'story'].includes(part) && hash !== 'method') window.scrollTo(0, 0);
-  document.title =
-    (domain || (feature ? featureCopy[page][0] : page === 'reports' ? '项目报告' : '更新记录')) +
-    ' · 密码学升级工具箱';
+  writeText(
+    document.querySelector('title'),
+    (domain ||
+      (feature
+        ? featureCopy[page][0]
+        : page === 'reports'
+          ? '项目报告'
+          : page === 'standards'
+            ? '采用标准'
+            : '更新记录')) + ' · 密码学升级工具箱'
+  );
   currentArea = page;
   window.dispatchEvent(new CustomEvent('pqc:page', { detail: { page, domain } }));
 }
-$('story-jump').addEventListener('click', () => {
-  $('story-guide').open = true;
-  $('story-guide').querySelector('summary').focus();
-  $('story-guide').scrollIntoView({ block: 'start' });
+function focusTool(page) {
+  const field = $(
+    {
+      https: 'site-target',
+      identity: 'public-key',
+      storage: 'storage-json',
+      bitcoin: 'bitcoin-target'
+    }[page]
+  );
+  field.focus({ preventScroll: true });
+  $('tool').scrollIntoView({ block: 'start' });
+}
+$('jump-to-check').addEventListener('click', () =>
+  requestAnimationFrame(() => focusTool(currentArea))
+);
+document.addEventListener('click', (event) => {
+  const trigger = event.target.closest('[data-panel]');
+  if (trigger) $(trigger.dataset.panel).showModal();
+  const close = event.target.closest('[data-close]');
+  if (close) close.closest('dialog').close();
 });
 updateCount();
 if (!persistence) status('浏览器未允许持久保存。请在关闭窗口前导出 JSON。');

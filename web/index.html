@@ -25,7 +25,22 @@
         >
         <nav class="utility" aria-label="工作台">
           <a href="#/reports" data-nav="reports">项目报告 <b id="report-count">0</b></a
+          ><a href="#/standards" data-nav="standards">采用标准</a
           ><a href="#/updates" data-nav="updates">更新记录</a>
+          <span class="language-switch" role="group" aria-label="界面语言">
+            <button
+              type="button"
+              lang="zh-CN"
+              data-language="zh"
+              aria-label="简体中文"
+              translate="no"
+            >
+              中文
+            </button>
+            <button type="button" lang="en" data-language="en" aria-label="English" translate="no">
+              EN
+            </button>
+          </span>
         </nav>
       </div>
     </header>
@@ -39,12 +54,54 @@
     </nav>
     <main class="wrap">
       <div id="feature">
+        <div id="story-guide">
+          <section class="opener" aria-labelledby="story-title">
+            <div class="opener-copy">
+              <p class="section-label" id="feature-name">网站连接</p>
+              <h1 id="story-title">订单发出去，谁能读到地址？</h1>
+              <p id="story-intro"></p>
+              <a id="jump-to-check" class="story-link" href="#/https/tool">直接检查网站</a>
+            </div>
+            <figure class="order-story">
+              <canvas id="order-art" aria-hidden="true" width="520" height="234"></canvas>
+              <div class="story-bar">
+                <div id="story-steps" role="group" aria-label="订单演示步骤"></div>
+                <button id="story-play" type="button">播放演示</button>
+              </div>
+              <figcaption id="story-caption" aria-live="polite"></figcaption>
+            </figure>
+          </section>
+          <section class="field-guide" aria-labelledby="guide-title">
+            <div>
+              <p class="section-label">升级办法</p>
+              <h2 id="guide-title">从哪里开始</h2>
+              <p id="story-owner"></p>
+            </div>
+            <div>
+              <h3>第一步</h3>
+              <p id="story-action"></p>
+              <button
+                type="button"
+                class="quiet-action"
+                aria-haspopup="dialog"
+                data-panel="stack-guide"
+                data-show="https"
+              >
+                按技术栈查看步骤
+              </button>
+            </div>
+            <div>
+              <h3>怎样验收</h3>
+              <p id="story-check"></p>
+            </div>
+          </section>
+        </div>
         <section id="tool" aria-labelledby="tool-heading" tabindex="-1">
           <div id="report-entry" class="report-entry" hidden>
-            <a href="#/https" id="switch-site">← 检查其他网站</a>
+            <a href="#/https/tool" id="switch-site">← 检查其他网站</a>
           </div>
           <div class="check-start" id="check-start">
-            <h1 id="tool-heading">检查网站的加密连接与证书</h1>
+            <h2 id="tool-heading">检查网站的加密连接与证书</h2>
             <p id="tool-intro">
               输入一个域名，查看连接如何加密、网站用什么证书证明身份，以及该从哪里开始升级。
             </p>
@@ -94,9 +151,6 @@
                       accept=".pem,.crt,.cer,.pub,text/plain"
                       hidden
                     />
-                    <button class="example" type="button" id="ssh-example">
-                      试用 SSH 公钥样例
-                    </button>
                   </div>
                   <p class="field-note">请使用公开材料。内容在浏览器本地读取。</p>
                 </form>
@@ -115,23 +169,9 @@
                   ></textarea>
                   <div class="form-actions">
                     <button class="primary" type="submit">核对配置</button>
-                    <button class="example" type="button" data-storage="bucket">桶示例</button>
-                    <button class="example" type="button" data-storage="object">对象示例</button>
-                    <button class="example" type="button" data-storage="kms">密钥示例</button>
                   </div>
                   <p class="field-note">配置在浏览器本地读取。一次粘贴一份，只需加密相关字段。</p>
                 </form>
-                <details class="extra" id="storage-scope">
-                  <summary>补充存储对象和采集时间</summary>
-                  <label for="bucket-name">桶名称</label
-                  ><input id="bucket-name" maxlength="128" /><label for="object-name"
-                    >对象名（核对备份时填写）</label
-                  ><input id="object-name" maxlength="1024" /><label class="checkline"
-                    ><input type="checkbox" id="unversioned" /> 已确认此对象没有独立版本号</label
-                  ><label for="storage-time">实际采集时间（含时区，可选）</label
-                  ><input id="storage-time" placeholder="2026-12-06T04:00:00Z" />
-                </details>
-                <p class="field-note">只在本地读取加密字段。报告以项目内编号区分密钥和对象。</p>
               </div>
               <div data-show="bitcoin" id="bitcoin">
                 <form id="bitcoin-form" novalidate>
@@ -150,45 +190,51 @@
                     />
                     <button class="primary" type="submit">查链上记录</button>
                   </div>
-                  <details class="alternate" id="payment-filter">
-                    <summary>限定这笔交易的收款输出</summary>
-                    <label for="payment-address">收款地址（选填）</label>
-                    <input
-                      id="payment-address"
-                      spellcheck="false"
-                      autocomplete="off"
-                      autocapitalize="none"
-                      maxlength="90"
-                      placeholder="只查看发往此地址的输出"
-                    />
-                    <p class="field-note">已有输出编号时，可直接输入 TXID:编号。编号从 0 开始。</p>
-                  </details>
-                  <details class="extra">
-                    <summary>关联商家的订单记录</summary>
-                    <label for="order-ref">商家订单编号（需指定输出编号）</label
-                    ><input id="order-ref" maxlength="128" autocomplete="off" />
-                    <p class="field-note">编号在本地转换为项目内标识。</p>
-                  </details>
-                  <div class="examples">
-                    <span>试一试</span
-                    ><button type="button" id="bitcoin-example">区块 170 的首笔转账</button>
-                  </div>
+
                   <p class="field-note">
                     指定的主网交易 ID 或地址发给 Blockstream，记录不全时再查
                     mempool.space。限定收款地址在本地比对。
                   </p>
                 </form>
-                <button type="button" id="bitcoin-unused" class="example">
-                  本项目不使用比特币收款
-                </button>
               </div>
             </div>
             <div class="start-links">
-              <a id="sample-site" href="#/https/example" data-show="https">查看示例报告</a>
-              <button type="button" id="story-jump" class="text-action">
-                用一笔开发板订单看原理
+              <a id="sample-site" href="#/https/example" data-show="https">查看示例报告</a
+              ><button
+                type="button"
+                class="quiet-action"
+                aria-haspopup="dialog"
+                data-panel="case-library"
+                data-show="identity storage bitcoin"
+              >
+                查看样例</button
+              ><button
+                type="button"
+                class="quiet-action"
+                aria-haspopup="dialog"
+                data-panel="client-dialog"
+                data-show="https"
+              >
+                导入客户端记录</button
+              ><button
+                type="button"
+                class="quiet-action"
+                aria-haspopup="dialog"
+                data-panel="storage-scope"
+                id="storage-options"
+                hidden
+              >
+                补充采集信息</button
+              ><button
+                type="button"
+                class="quiet-action"
+                aria-haspopup="dialog"
+                data-panel="payment-filter"
+                id="payment-options"
+                hidden
+              >
+                筛选收款输出
               </button>
-              <a id="area-updates" href="#/updates/https">本页更新</a>
             </div>
           </div>
           <article
@@ -201,98 +247,7 @@
           <div id="storage-result" class="result" data-show="storage" aria-live="polite"></div>
           <div id="bitcoin-result" class="result" data-show="bitcoin" aria-live="polite"></div>
           <div class="workbench-extras">
-            <details data-show="https" class="extra">
-              <summary>导入本机客户端记录</summary>
-              <form id="client-form">
-                <label for="client-json">测试客户端导出的 JSON</label
-                ><textarea id="client-json" rows="5" maxlength="24000" required></textarea>
-                <button type="submit" class="example">核对本机记录</button>
-                <button type="button" class="example" id="client-template">填入演示格式</button>
-              </form>
-              <p class="field-note">
-                从测试客户端或网关日志取同一次请求的数据。填写主机、节点、客户端版本和测试用例名，记录默认或强制选组、证书校验和预期业务响应。字段名见演示格式，example
-                为 true 表示样例。
-              </p>
-            </details>
             <div id="client-result" class="result" data-show="https" aria-live="polite"></div>
-            <details class="extra" id="case-library">
-              <summary>用不同样例练习判断</summary>
-              <div id="case-buttons"></div>
-              <div id="case-preview" aria-live="polite" class="case-result" hidden></div>
-            </details>
-            <details class="extra" id="assignment">
-              <summary>填写组件与维护人</summary>
-              <label for="component">组件简称</label
-              ><input id="component" maxlength="80" placeholder="例如结账网关" /><label for="owner"
-                >维护人</label
-              ><input id="owner" maxlength="80" placeholder="团队或负责人" />
-              <p class="field-note">这两个自填字段会随报告导出。</p>
-            </details>
-            <details id="story-guide" class="extra">
-              <summary>一笔开发板订单中的密码学</summary>
-              <section class="opener" aria-labelledby="story-title">
-                <div class="opener-copy">
-                  <p class="section-label" id="feature-name">网站连接</p>
-                  <h2 id="story-title">订单发出去，谁能读到地址？</h2>
-                  <p id="story-intro"></p>
-                </div>
-                <figure class="order-story">
-                  <canvas id="order-art" aria-hidden="true" width="520" height="234"></canvas>
-                  <div class="story-bar">
-                    <div id="story-steps" role="group" aria-label="订单演示步骤"></div>
-                    <button id="story-play" type="button">播放演示</button>
-                  </div>
-                  <figcaption id="story-caption" aria-live="polite"></figcaption>
-                </figure>
-              </section>
-              <section class="field-guide" aria-labelledby="guide-title">
-                <div>
-                  <p class="section-label">升级办法</p>
-                  <h2 id="guide-title">从哪里开始</h2>
-                  <p id="story-owner"></p>
-                </div>
-                <div>
-                  <h3>第一步</h3>
-                  <p id="story-action"></p>
-                </div>
-                <div>
-                  <h3>怎样验收</h3>
-                  <p id="story-check"></p>
-                </div>
-              </section>
-              <details class="stack-guide" data-show="https">
-                <summary>按我的技术栈查看升级步骤</summary>
-                <div class="stack-grid">
-                  <div>
-                    <h3>使用托管 CDN</h3>
-                    <p>
-                      先分开浏览器到 CDN、CDN 到源站两段。例如在 Cloudflare
-                      测试域名核对边缘协商，再从回源日志核对源站协商。准备限定混合组时，逐个验证源站和依赖服务能够建连。若出现握手失败，恢复原协商策略。
-                    </p>
-                    <a
-                      href="https://developers.cloudflare.com/ssl/origin-configuration/automatic-key-exchange/"
-                      target="_blank"
-                      rel="noreferrer"
-                      >Cloudflare 回源配置</a
-                    >
-                  </div>
-                  <div>
-                    <h3>自管 NGINX / OpenSSL</h3>
-                    <p>
-                      核对运行中的 NGINX 所链接的 TLS 库及可用组。先备份配置，在测试虚拟主机核对 TLS
-                      1.3
-                      与组列表。使用目标客户端和需要兼容的旧客户端各下一笔测试订单。出现回退或失败时恢复原列表并重新验证。
-                    </p>
-                    <a
-                      href="https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_ecdh_curve"
-                      target="_blank"
-                      rel="noreferrer"
-                      >NGINX 组配置</a
-                    >
-                  </div>
-                </div>
-              </details>
-            </details>
           </div>
         </section>
       </div>
@@ -315,8 +270,18 @@
         <p class="field-note">
           保存在此浏览器。文件使用项目内对象编号，包含自填的组件和维护人。导入会保留现有项目。
         </p>
+        <button type="button" class="quiet-action" id="bitcoin-unused">
+          本项目不使用比特币收款
+        </button>
         <p id="file-status" role="status"></p>
         <div id="report-items"></div>
+      </section>
+      <section id="standards-page" class="subpage" hidden>
+        <h1>采用标准</h1>
+        <p class="lead">查看每项检查采用的规范、可验证的内容和官方原文。</p>
+        <div class="standards-meta" id="standards-meta"></div>
+        <nav id="standards-filter" class="filter" aria-label="筛选采用标准"></nav>
+        <div id="standards-list"></div>
       </section>
       <section id="updates-page" class="subpage" hidden>
         <p class="section-label">规则与工具</p>
@@ -325,10 +290,153 @@
         <nav id="update-filter" class="filter" aria-label="筛选更新"></nav>
         <div id="changes"></div>
       </section>
-      <noscript><p>请启用 JavaScript 以运行本地验证。</p></noscript>
+      <noscript
+        ><p>
+          请启用 JavaScript 以运行本地验证。
+          <span lang="en">Enable JavaScript to run the checks in your browser.</span>
+        </p></noscript
+      >
     </main>
+    <dialog id="stack-guide" class="tool-dialog" aria-labelledby="stack-guide-title">
+      <div class="dialog-head">
+        <h2 id="stack-guide-title">按技术栈查看升级步骤</h2>
+        <button type="button" data-close aria-label="关闭窗口">×</button>
+      </div>
+      <div class="stack-grid">
+        <div>
+          <h3>使用托管 CDN</h3>
+          <p>
+            先分开浏览器到 CDN、CDN 到源站两段。例如在 Cloudflare
+            测试域名核对边缘协商，再从回源日志核对源站协商。准备限定混合组时，逐个验证源站和依赖服务能够建连。若出现握手失败，恢复原协商策略。
+          </p>
+          <a
+            href="https://developers.cloudflare.com/ssl/origin-configuration/automatic-key-exchange/"
+            target="_blank"
+            rel="noreferrer"
+            >Cloudflare 回源配置</a
+          >
+        </div>
+        <div>
+          <h3>自管 NGINX / OpenSSL</h3>
+          <p>
+            核对运行中的 NGINX 所链接的 TLS 库及可用组。先备份配置，在测试虚拟主机核对 TLS 1.3
+            与组列表。使用目标客户端和需要兼容的旧客户端各下一笔测试订单。出现回退或失败时恢复原列表并重新验证。
+          </p>
+          <a
+            href="https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_ecdh_curve"
+            target="_blank"
+            rel="noreferrer"
+            >NGINX 组配置</a
+          >
+        </div>
+      </div>
+    </dialog>
+    <dialog id="storage-scope" class="tool-dialog" aria-labelledby="storage-scope-title">
+      <div class="dialog-head">
+        <h2 id="storage-scope-title">补充采集信息</h2>
+        <button type="button" data-close aria-label="关闭窗口">×</button>
+      </div>
+      <label for="bucket-name">桶名称</label><input id="bucket-name" maxlength="128" /><label
+        for="object-name"
+        >对象名（核对备份时填写）</label
+      ><input id="object-name" maxlength="1024" /><label class="checkline"
+        ><input type="checkbox" id="unversioned" /> 已确认此对象没有独立版本号</label
+      ><label for="storage-time">实际采集时间（含时区，可选）</label
+      ><input id="storage-time" placeholder="2026-12-06T04:00:00Z" /><button
+        type="button"
+        data-close
+        class="primary"
+      >
+        完成
+      </button>
+    </dialog>
+    <dialog id="payment-filter" class="tool-dialog" aria-labelledby="payment-filter-title">
+      <div class="dialog-head">
+        <h2 id="payment-filter-title">收款选项</h2>
+        <button type="button" data-close aria-label="关闭窗口">×</button>
+      </div>
+      <div id="payment-address-field">
+        <label for="payment-address">收款地址（选填）</label>
+        <input
+          id="payment-address"
+          spellcheck="false"
+          autocomplete="off"
+          autocapitalize="none"
+          maxlength="90"
+          placeholder="只查看发往此地址的输出"
+        />
+        <p class="field-note">已有输出编号时，可直接输入 TXID:编号。编号从 0 开始。</p>
+      </div>
+      <div id="payment-order-field">
+        <label for="order-ref">商家订单编号（需指定输出编号）</label
+        ><input id="order-ref" maxlength="128" autocomplete="off" />
+        <p class="field-note">编号在本地转换为项目内标识。</p>
+      </div>
+      <button type="button" data-close class="primary">完成</button>
+    </dialog>
+    <dialog id="client-dialog" class="tool-dialog" aria-labelledby="client-dialog-title">
+      <div class="dialog-head">
+        <h2 id="client-dialog-title">导入本机客户端记录</h2>
+        <button type="button" data-close aria-label="关闭窗口">×</button>
+      </div>
+      <div id="client-dialog-error" role="status"></div>
+      <form id="client-form">
+        <label for="client-json">测试客户端导出的 JSON</label
+        ><textarea id="client-json" rows="5" maxlength="24000" required></textarea>
+        <button type="submit" class="example">核对本机记录</button>
+        <button type="button" class="example" id="client-template">填入演示格式</button>
+      </form>
+      <p class="field-note">
+        从测试客户端或网关日志取同一次请求的数据。填写主机、节点、客户端版本和测试用例名，记录默认或强制选组、证书校验和预期业务响应。字段名见演示格式，example
+        为 true 表示样例。
+      </p>
+    </dialog>
+    <dialog id="case-library" class="tool-dialog" aria-labelledby="case-library-title">
+      <div class="dialog-head">
+        <h2 id="case-library-title">查看样例</h2>
+        <button type="button" data-close aria-label="关闭窗口">×</button>
+      </div>
+      <div class="input-samples">
+        <div data-show="identity">
+          <button class="example" type="button" id="ssh-example">试用 SSH 公钥样例</button>
+        </div>
+        <div data-show="storage">
+          <button class="example" type="button" data-storage="bucket">桶示例</button>
+          <button class="example" type="button" data-storage="object">对象示例</button>
+          <button class="example" type="button" data-storage="kms">密钥示例</button>
+        </div>
+        <div data-show="bitcoin">
+          <button type="button" id="bitcoin-example">区块 170 的首笔转账</button>
+        </div>
+      </div>
+      <div id="case-buttons"></div>
+      <div id="case-preview" aria-live="polite" class="case-result" hidden></div>
+    </dialog>
+    <dialog id="assignment" class="tool-dialog" aria-labelledby="assignment-title">
+      <div class="dialog-head">
+        <h2 id="assignment-title">填写组件与维护人</h2>
+        <button type="button" data-close aria-label="关闭窗口">×</button>
+      </div>
+      <label for="component">组件简称</label
+      ><input id="component" maxlength="80" placeholder="例如结账网关" /><label for="owner"
+        >维护人</label
+      ><input id="owner" maxlength="80" placeholder="团队或负责人" />
+      <p class="field-note">这两个自填字段会随报告导出。</p>
+      <button type="button" data-close class="primary">完成</button>
+    </dialog>
+    <dialog id="declaration-dialog" class="tool-dialog" aria-labelledby="declaration-dialog-title">
+      <div class="dialog-head">
+        <h2 id="declaration-dialog-title">收款方式声明</h2>
+        <button type="button" data-close aria-label="关闭窗口">×</button>
+      </div>
+      <div id="declaration-result"></div>
+    </dialog>
     <footer class="wrap foot">
-      <span>极客行动 · 密码学升级工具箱</span><a href="#/updates">规则与一手依据</a>
+      <span>极客行动 · 密码学升级工具箱</span>
+      <nav aria-label="资料">
+        <a id="area-standards" href="#/standards">采用标准</a
+        ><a id="area-updates" href="#/updates">更新记录</a>
+      </nav>
     </footer>
   </body>
 </html>

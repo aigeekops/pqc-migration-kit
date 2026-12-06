@@ -1,3 +1,4 @@
+import { languageUrl } from './i18n.mjs';
 import { normalizeDomain } from './evidence.mjs';
 
 export const appBase = new URL('.', import.meta.url);
@@ -14,10 +15,14 @@ export function reportDomain(value) {
   }
 }
 
-export function reportUrl(domain, base = appBase) {
+export function reportUrl(
+  domain,
+  base = appBase,
+  locale = typeof location === 'undefined' ? null : new URL(location.href).searchParams.get('lang')
+) {
   const name = reportDomain(domain);
   if (!name) throw new Error('报告链接需要有效的公开域名。');
-  return new URL(name, base);
+  return languageUrl(new URL(name, base), locale);
 }
 
 export function domainInUrl(url, base = appBase) {

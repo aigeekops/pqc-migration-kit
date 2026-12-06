@@ -1,5 +1,7 @@
 # 维护和贡献
 
+简体中文 · [English](CONTRIBUTING.en.md)
+
 欢迎补充可复查的测量样例、迁移步骤和规范变更。请使用公开材料、合成样例或已脱敏的记录。
 
 ## 更新一条规则
@@ -16,10 +18,10 @@ python3 -B -m unittest discover -s test -p 'test_*.py'
 
 ## 审查上游变化
 
-每周一 03:17 UTC，GitHub Actions 读取 RFC Editor 发布索引、IANA TLS 组登记表、NIST PQC 项目与 FIPS 发布记录，以及列入清单的 Bitcoin BIP 正文。工作流对比近期出现的相关 RFC 标题、已有 RFC 的更新或替代关系、IANA 条目、NIST 文档历史和勘误文件摘要。变更差异出现在工作流摘要里。
+每天 03:17 UTC，GitHub Actions 读取 RFC Editor 发布索引、IANA TLS 组登记表、NIST PQC 项目与 FIPS 发布记录，以及列入清单的 Bitcoin BIP 正文。工作流对比近期出现的相关 RFC 标题、已有 RFC 的更新或替代关系、IANA 条目、NIST 文档历史和勘误文件摘要。工作流摘要保留差异，公开标准页显示本次比对状态。比特币提案目录、Esplora 接口和 AWS S3 加密枚举也纳入比对。
 
 ```sh
-python3 scripts/check_standards.py
+python3 scripts/check_standards.py --status-file web/standards-status.json
 ```
 
 退出码 0 表示与已审快照相同，1 表示上游有变化，2 表示来源无法完整核对。人工阅读原文后，运行 `python3 scripts/check_standards.py --accept` 准备候选快照，检查 [差异](standards/reviewed.json) 并连同测试提交 PR。上游的新名称或注册项只提供审查线索。检查程序保持线上判定规则只读。
@@ -46,3 +48,8 @@ node scripts/render-lesson.mjs
 4. 对照报告导出中实际包含的字段，核对正文、更新记录和旧报告影响。在旧采集时间上再次打开文件，只代表重新解释旧材料。
 
 生态监测还比对 AWS SDK KMS 的 KeySpec/KeyUsageType 枚举，以及 CA/Browser Forum 公共 TLS 基线和 Cloudflare 回源说明的正文指纹。文档变动是审阅线索，维护者需要在变更说明中指出具体条款或能力及其适用范围。 [CA/B Forum](https://github.com/cabforum/servercert/blob/main/docs/BR.md) · [Cloudflare](https://developers.cloudflare.com/ssl/post-quantum-cryptography/pqc-to-origin/) · [AWS SDK](https://github.com/boto/botocore/blob/develop/botocore/data/kms/2014-11-01/service-2.json)
+
+
+## 维护双语界面
+
+修改界面、规则说明或验收任务时，请同步补充 [英文文案](web/locales/en.json)。人能读到的结论、下一步和状态消息需要覆盖两种语言，机器判定使用稳定的代码。证书主体、资源标识和维护人等自填字段按原样显示。改动后可在 `?lang=zh` 和 `?lang=en` 之间切换同一个报告，检查键盘焦点、手机换行和导出结果。

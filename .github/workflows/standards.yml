@@ -1,28 +1,16 @@
-name: Review upstream cryptography standards
+name: Compare official cryptography standards
 
 on:
   schedule:
-    - cron: '17 3 * * 1'
+    - cron: '17 3 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
+  pages: write
+  id-token: write
 
 jobs:
-  check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - name: Compare upstream metadata with the reviewed snapshot
-        shell: bash
-        run: |
-          set +e
-          python3 scripts/check_standards.py > "$RUNNER_TEMP/standards-review.txt" 2>&1
-          result=$?
-          set -e
-          cat "$RUNNER_TEMP/standards-review.txt"
-          printf '%s\n' '## Standards review' '~~~diff' >> "$GITHUB_STEP_SUMMARY"
-          head -c 64000 "$RUNNER_TEMP/standards-review.txt" >> "$GITHUB_STEP_SUMMARY"
-          printf '\n%s\n' '~~~' >> "$GITHUB_STEP_SUMMARY"
-          exit "$result"
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/pages.yml

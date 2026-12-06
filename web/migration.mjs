@@ -1,3 +1,4 @@
+import { translate } from './i18n.mjs';
 import catalog from './standards.mjs';
 import { normalizeDomain } from './evidence.mjs';
 
@@ -105,10 +106,11 @@ export function localCheck(report, domain) {
     url: 'https://docs.openssl.org/3.5/man1/openssl-s_client/' };
 }
 
-export function migrationText(report, scope, check = null) {
+export function migrationText(report, scope, check = null, locale = 'zh') {
+  const t = value => translate(value,locale);
   const task = migrationTasks[report.guide];
-  return [task.title, '范围  ' + scope, '观察  ' + report.title + '。' + report.detail,
-    '修改位置  ' + task.owner, '第一步  ' + task.first, '验收  ' + task.verify,
-    check ? check.command : '', '规则  v' + catalog.version + ' · ' + catalog.reviewedOn,
-    report.link ? '依据  ' + report.link[1] : ''].filter(Boolean).join('\n');
+  return [t(task.title), t('范围') + '  ' + t(scope), t('观察') + '  ' + t(report.title) + (locale === 'en' ? '. ' : '。') + t(report.detail),
+    t('修改位置') + '  ' + t(task.owner), t('第一步') + '  ' + t(task.first), t('验收') + '  ' + t(task.verify),
+    check ? check.command : '', t('规则') + '  v' + catalog.version + ' · ' + catalog.reviewedOn,
+    report.link ? t('依据') + '  ' + report.link[1] : ''].filter(Boolean).join('\n');
 }

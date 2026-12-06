@@ -1,0 +1,23 @@
+{
+  "version": "0.2.0",
+  "reviewedOn": "2026-12-06",
+  "checkedAt": "2026-12-06T09:18:49+00:00",
+  "state": "matches",
+  "changes": [],
+  "bitcoinProposals": [
+    {
+      "number": 360,
+      "title": "Pay-to-Merkle-Root (P2MR)",
+      "status": "Draft",
+      "file": "bip-0360.mediawiki",
+      "url": "https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki"
+    },
+    {
+      "number": 361,
+      "title": "Post Quantum Migration and Legacy Signature Sunset",
+      "status": "Draft",
+      "file": "bip-0361.mediawiki",
+      "url": "https://github.com/bitcoin/bips/blob/master/bip-0361.mediawiki"
+    }
+  ]
+}

@@ -1,6 +1,9 @@
 import unittest
+import json
+import tempfile
+from pathlib import Path
 
-from scripts.check_standards import ecosystem_signals, fips_signal, iana_signals, nist_discovery, rfc_signals
+from scripts.check_standards import bip_candidates, changed_sources, write_status, ecosystem_signals, fips_signal, iana_signals, nist_discovery, rfc_signals
 
 
 class StandardsTest(unittest.TestCase):
@@ -40,6 +43,10 @@ class StandardsTest(unittest.TestCase):
 
     def test_ecosystem_sources_require_recognizable_documents(self):
         def fetch(path):
+            if "/s3/" in path:
+                return b'{"shapes":{"ServerSideEncryption":{"enum":["AES256","aws:kms"]}}}'
+            if "esplora/" in path:
+                return b"/outspends"
             if path.endswith(".json"):
                 return b'{"shapes":{"KeySpec":{"enum":["RSA_3072"]},"KeyUsageType":{"enum":["ENCRYPT_DECRYPT"]}}}'
             return b"Baseline Requirements" if "cabforum/" in path else b"X25519MLKEM768"
@@ -49,3 +56,25 @@ class StandardsTest(unittest.TestCase):
         self.assertEqual(len(result["cloudflare_origin"]), 64)
         with self.assertRaises(ValueError):
             ecosystem_signals(lambda url: b"{}")
+
+    def test_bitcoin_draft_and_deployment_are_distinct(self):
+        row = b"\n|-\n| [[bip-0360.mediawiki|360]]\n| Consensus\n| P2MR\n| Authors\n| Specification\n| Draft"
+        before = {"bitcoin_proposals": bip_candidates(row)}
+        after = {"bitcoin_proposals": bip_candidates(row.replace(b"Draft", b"Deployed"))}
+        self.assertEqual(before["bitcoin_proposals"]["bip0360"]["status"], "Draft")
+        self.assertEqual(changed_sources(before, after), ["BIP 360"])
+        self.assertEqual(changed_sources(before, before), [])
+
+    def test_public_comparison_distinguishes_failed_and_changed_sources(self):
+        registry = {"version": "0.2.0", "reviewedOn": "2026-12-06"}
+        with tempfile.TemporaryDirectory() as directory:
+            status = Path(directory) / "status.json"
+            write_status(status, registry, "changed", ["BIP 360"], {
+                "bip0360": {"title": "P2MR", "status": "Draft", "file": "bip-0360.mediawiki"}})
+            result = json.loads(status.read_text())
+            self.assertEqual(result["changes"], ["BIP 360"])
+            self.assertEqual(result["bitcoinProposals"][0]["status"], "Draft")
+            write_status(status, registry, "unavailable")
+            failure = json.loads(status.read_text())
+            self.assertEqual(failure["state"], "unavailable")
+            self.assertTrue(failure["checkedAt"])

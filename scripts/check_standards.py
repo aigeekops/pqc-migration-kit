@@ -2,6 +2,7 @@
 import argparse
 import concurrent.futures
 import csv
+from datetime import datetime, timezone
 import difflib
 import hashlib
 import io
@@ -28,7 +29,7 @@ MAX_BYTES = 32 * 1024 * 1024
 def download(url):
     for attempt in range(4):
         try:
-            req = Request(url, headers={"User-Agent": "post-quantum-check/0.2 standards monitor"})
+            req = Request(url, headers={"User-Agent": "post-quantum-check/0.3 standards monitor"})
             with urlopen(req, timeout=35) as response:
                 data = response.read(MAX_BYTES + 1)
             if not data or len(data) > MAX_BYTES:
@@ -138,6 +139,20 @@ def nist_discovery(data):
     return numbers
 
 
+def bip_candidates(data):
+    candidates = {}
+    for row in data.decode("utf-8").split("\n|-"):
+        cells = [line[2:].strip() for line in row.splitlines() if line.startswith("| ")]
+        if len(cells) < 6:
+            continue
+        number = re.fullmatch(r"\[\[bip-(\d+)\.(?:md|mediawiki)\|\d+\]\]", cells[0])
+        if number and (PQC_TITLE.search(cells[2]) or number[1] in {"0360", "0361"}):
+            candidates["bip" + number[1]] = {"title": cells[2], "status": cells[5], "file": cells[0][2:].split("|", 1)[0]}
+    if not candidates:
+        raise ValueError("Bitcoin proposal index format changed")
+    return candidates
+
+
 def ecosystem_signals(fetch):
     root = "https://raw.githubusercontent.com/"
     kms = json.loads(fetch(root + "boto/botocore/develop/botocore/data/kms/2014-11-01/service-2.json"))
@@ -148,9 +163,15 @@ def ecosystem_signals(fetch):
         if not isinstance(terms, list) or not terms or not all(isinstance(term, str) for term in terms):
             raise ValueError("AWS KMS model no longer exposes " + field)
         values[field] = sorted(terms)
-    signals = {"aws_kms": values}
+    s3 = json.loads(fetch(root + "boto/botocore/develop/botocore/data/s3/2006-03-01/service-2.json"))
+    s3_shapes = s3["shapes"]
+    encryption = s3_shapes["ServerSideEncryption"].get("enum")
+    if not isinstance(encryption, list) or "AES256" not in encryption:
+        raise ValueError("S3 model lacks encryption modes")
+    signals = {"aws_kms": values, "s3_encryption": sorted(encryption)}
     documents = {
         "cabf_tls_baseline": ("cabforum/servercert/main/docs/BR.md", b"Baseline Requirements"),
+        "esplora": ("Blockstream/esplora/master/API.md", b"/outspends"),
         "cloudflare_origin": ("cloudflare/cloudflare-docs/production/src/content/docs/ssl/post-quantum-cryptography/pqc-to-origin.mdx", b"X25519MLKEM768"),
     }
     for key, (path, marker) in documents.items():
@@ -172,6 +193,7 @@ def collect(registry, fetch=download):
         return records
 
     tasks = {
+        "bitcoin_proposals": lambda: bip_candidates(fetch("https://raw.githubusercontent.com/bitcoin/bips/master/README.mediawiki")),
         "ietf": lambda: rfc_signals(fetch(RFC_INDEX), watched),
         "iana_groups": lambda: iana_signals(fetch(IANA_GROUPS), registry["hybridGroups"]),
         "nist": nist_records,
@@ -196,24 +218,68 @@ def collect(registry, fetch=download):
                     result.update(value)
                 else:
                     result[key] = value
-            except (OSError, ValueError, ET.ParseError, csv.Error) as error:
+            except (OSError, ValueError, KeyError, ET.ParseError, csv.Error) as error:
                 raise ValueError(key + " — " + str(error)) from error
         return result
+
+
+def changed_sources(previous, current):
+    labels = {"iana_groups": "IANA TLS Supported Groups", "nist_programme_fips_numbers": "NIST PQC"}
+    changed = []
+    for key in sorted(set(previous) | set(current)):
+        old, new = previous.get(key), current.get(key)
+        if old == new:
+            continue
+        if key == "ietf":
+            for field in ("tracked", "pqc_title_matches"):
+                changed.extend(changed_sources((old or {}).get(field, {}), (new or {}).get(field, {})))
+        elif key in {"bitcoin_proposals", "ecosystem"}:
+            changed.extend(changed_sources(old or {}, new or {}))
+        elif re.fullmatch(r"(?:rfc|bip|fips)\d+", key):
+            prefix, number = re.fullmatch(r"([a-z]+)(\d+)", key).groups()
+            changed.append(f"{prefix.upper()} {int(number)}")
+        else:
+            names = {"aws_kms": "AWS KMS", "s3_encryption": "AWS S3", "esplora": "Esplora",
+                     "cabf_tls_baseline": "CA/Browser Forum", "cloudflare_origin": "Cloudflare"}
+            changed.append(labels.get(key, names.get(key, key)))
+    return sorted(set(changed))
+
+
+def write_status(path, registry, state, changes=(), proposals=None):
+    if path is None:
+        return
+    payload = {"version": registry["version"], "reviewedOn": registry["reviewedOn"],
+               "checkedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+               "state": state, "changes": list(changes)}
+    payload["bitcoinProposals"] = [
+        {"number": int(key[3:]), **details, "url": "https://github.com/bitcoin/bips/blob/master/" + details["file"]}
+        for key, details in sorted((proposals or {}).items())
+    ]
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--accept", action="store_true", help="write a new candidate snapshot for manual review and a pull request")
+    parser.add_argument("--status-file", type=Path, help="write the dated upstream comparison for the website")
+    parser.add_argument("--candidate-file", type=Path, help="save the observed data separately for review")
     options = parser.parse_args()
+    registry = json.loads(REGISTRY.read_text(encoding="utf-8"))
     try:
-        registry = json.loads(REGISTRY.read_text(encoding="utf-8"))
         data = collect(registry)
-    except (OSError, ValueError, ET.ParseError, csv.Error) as error:
+    except (OSError, ValueError, KeyError, ET.ParseError, csv.Error) as error:
+        write_status(options.status_file, registry, "unavailable")
         print("Unable to verify authoritative sources: " + str(error), file=sys.stderr)
         return 2
     current = json.dumps(data, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
     previous = BASELINE.read_text(encoding="utf-8") if BASELINE.exists() else ""
-    if previous == current:
+    if options.candidate_file:
+        options.candidate_file.write_text(current, encoding="utf-8")
+    changes = changed_sources(json.loads(previous or "{}"), data)
+    write_status(options.status_file, registry, "changed" if changes else "matches", changes, data["bitcoin_proposals"])
+    if not changes:
         print("Official source metadata matches the reviewed snapshot.")
         return 0
     difference = difflib.unified_diff(previous.splitlines(), current.splitlines(), fromfile="reviewed", tofile="upstream", lineterm="")

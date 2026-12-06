@@ -1,0 +1,49 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:05.000
+The probe sends a TLS ClientHello listing
+the key exchange groups it supports.
+
+00:00:05.000 --> 00:00:10.000
+In this example the server selects
+X25519MLKEM768 in its ServerHello.
+
+00:00:10.000 --> 00:00:15.000
+This observation ends at ServerHello.
+Record the group, time and endpoint for a retest.
+
+00:00:15.000 --> 00:00:20.000
+A second connection to the same public IP
+retrieves the site's certificate chain.
+
+00:00:20.000 --> 00:00:25.000
+The leaf key belongs to the site.
+The issuer signature describes how the CA signed the certificate.
+
+00:00:25.000 --> 00:00:30.000
+The probe checks the hostname and chain.
+The handshake signature requires separate CertificateVerify evidence.
+
+00:00:30.000 --> 00:00:35.000
+GetBucketEncryption shows the defaults
+that apply to new objects in an S3 bucket.
+
+00:00:35.000 --> 00:00:40.000
+HeadObject returns one object's encryption metadata.
+A version ID narrows the finding to that version.
+
+00:00:40.000 --> 00:00:45.000
+DescribeKey lists a key's capabilities.
+Match it to object or application records to establish actual use.
+
+00:00:45.000 --> 00:00:50.000
+The transaction in block 170 has two outputs,
+10 BTC and 40 BTC. Identify which output was paid.
+
+00:00:50.000 --> 00:00:55.000
+These two P2PK output scripts expose public keys.
+Spend status takes a separate lookup.
+
+00:00:55.000 --> 00:01:00.000
+The outputs were spent at blocks 92,240 and 181.
+Neither output remains unspent.

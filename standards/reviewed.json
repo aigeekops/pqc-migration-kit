@@ -1,6 +1,18 @@
 {
   "bip0141": "d72409335872a32494f75e7547589abf4b3b23b6beebe6bc6999c7a84b135e2c",
   "bip0341": "463690d4c409587759c0ff6e8b8fc3a2bf6cb2cdda0c06ff193d317e0ed898ec",
+  "bitcoin_proposals": {
+    "bip0360": {
+      "file": "bip-0360.mediawiki",
+      "status": "Draft",
+      "title": "Pay-to-Merkle-Root (P2MR)"
+    },
+    "bip0361": {
+      "file": "bip-0361.mediawiki",
+      "status": "Draft",
+      "title": "Post Quantum Migration and Legacy Signature Sunset"
+    }
+  },
   "ecosystem": {
     "aws_kms": {
       "KeySpec": [
@@ -34,7 +46,15 @@
       ]
     },
     "cabf_tls_baseline": "655c65d1a07661fbe54ac617e48fcb69e8f549c8b7b216ca823fdc226310af62",
-    "cloudflare_origin": "0a35a55ee813b9d9c35c4e749cd76cc45d90ac56662f74a071c022851f979171"
+    "cloudflare_origin": "0a35a55ee813b9d9c35c4e749cd76cc45d90ac56662f74a071c022851f979171",
+    "esplora": "8e2edef496f61983e4aeadef24b8f107c8b516c240eac59b76c69383b212d792",
+    "s3_encryption": [
+      "AES256",
+      "aws:backup",
+      "aws:fsx",
+      "aws:kms",
+      "aws:kms:dsse"
+    ]
   },
   "fips203": {
     "errata_sha256": {

@@ -1,3 +1,6 @@
+import { writeText, writeAttribute } from './language-ui.mjs';
+import { translate, verbatim, message } from './i18n.mjs';
+import { detailPanel } from './detail-panel.mjs';
 import { describeTls, describeSiteIdentity, formatTime } from './evidence.mjs';
 import { migrationTasks, localCheck } from './migration.mjs';
 import { sampleDomain } from './site-route.mjs';
@@ -147,6 +150,7 @@ export function buildSiteReport(report, sample = false) {
     ip: string(report.resolvedIp),
     measured: formatTime(report.scannedAt),
     sample,
+    headlineParts: trustFailed ? [certTitle, tlsTitle] : [tlsTitle, certTitle],
     headline: (trustFailed ? [certTitle, tlsTitle] : [tlsTitle, certTitle]).join('，'),
     tls,
     identity,
@@ -171,7 +175,7 @@ export function buildSiteReport(report, sample = false) {
 
 function el(tag, value, cls) {
   const item = document.createElement(tag);
-  if (value != null) item.textContent = value;
+  if (value != null) writeText(item, value);
   if (cls) item.className = cls;
   return item;
 }
@@ -186,11 +190,16 @@ function evidenceSection(title, note, rows) {
   const progress = el('progress');
   progress.value = count;
   progress.max = rows.length;
-  progress.setAttribute('aria-label', title + '已取得字段');
+  writeAttribute(progress, 'aria-label', title + '已取得字段');
   const dl = el('dl');
   for (const row of rows) {
     const pair = el('div'),
-      value = el('dd', row.value || '未取得');
+      value = el(
+        'dd',
+        row.value && !['域名与信任链校验', 'TLS 1.2 静态 RSA'].includes(row.label)
+          ? verbatim(row.value)
+          : row.value || '未取得'
+      );
     value.dataset.tone = row.tone;
     pair.append(el('dt', row.label), value);
     dl.append(pair);
@@ -206,10 +215,22 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, retry }) 
     el('span', model.sample ? '演示数据' : '公网探针', 'source-badge'),
     el('strong', model.domain)
   );
-  const detail = [model.ip, 'TCP 443', '采集时间 ' + model.measured, '规则 v' + catalog.version]
-    .filter(Boolean)
-    .join('  ·  ');
-  header.append(meta, el('h1', model.headline), el('p', detail, 'network-meta'));
+  const detail = (locale) =>
+    [
+      model.ip,
+      'TCP 443',
+      translate(message('采集时间 {0}', model.measured), locale),
+      translate(message('规则 v{0}', catalog.version), locale)
+    ]
+      .filter(Boolean)
+      .join('  ·  ');
+  header.append(
+    meta,
+    el('h1', (locale) =>
+      model.headlineParts.map((x) => translate(x, locale)).join(locale === 'en' ? '. ' : '，')
+    ),
+    el('p', detail, 'network-meta')
+  );
   const toolbar = el('div', null, 'report-tools');
   const share = el('button', '复制报告链接', 'example'),
     print = el('button', '打印 / 存为 PDF', 'text-action');
@@ -219,17 +240,17 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, retry }) 
   fallback.type = 'url';
   fallback.readOnly = true;
   fallback.hidden = true;
-  fallback.setAttribute('aria-label', '报告链接');
+  writeAttribute(fallback, 'aria-label', '报告链接');
   share.onclick = async () => {
     try {
-      await navigator.clipboard.writeText(shareUrl);
-      feedback.textContent = '链接已复制';
+      await navigator.clipboard.writeText(shareUrl());
+      writeText(feedback, '链接已复制');
     } catch {
       fallback.hidden = false;
-      fallback.value = shareUrl;
+      fallback.value = shareUrl();
       fallback.focus();
       fallback.select();
-      feedback.textContent = '已选中链接，可手动复制';
+      writeText(feedback, '已选中链接，可手动复制');
     }
   };
   print.onclick = () => window.print();
@@ -249,14 +270,14 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, retry }) 
     evidenceSection('连接加密', model.transportNote, model.transport),
     evidenceSection('网站身份', model.certificateNote, model.certificates)
   );
-  if (model.error) columns.lastChild.append(el('p', model.error, 'trust-error'));
+  if (model.error) columns.lastChild.append(el('p', verbatim(model.error), 'trust-error'));
   const chain = el('section', null, 'chain-block');
   chain.append(el('h3', '证书链'));
   if (model.chain.length) {
     const frame = el('div', null, 'table-frame');
     frame.tabIndex = 0;
     frame.setAttribute('role', 'region');
-    frame.setAttribute('aria-label', '证书链明细');
+    writeAttribute(frame, 'aria-label', '证书链明细');
     const table = el('table'),
       thead = el('thead'),
       tr = el('tr'),
@@ -274,9 +295,12 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, retry }) 
         row.from || row.to ? (row.from || '未知') + ' 至 ' + (row.to || '未知') : null;
       const cells = [
         [row.role],
-        [row.subject, row.issuer && '签发者 ' + row.issuer],
-        [row.key],
-        [row.signature, row.signatureOid && 'OID ' + row.signatureOid],
+        [
+          row.subject && verbatim(row.subject),
+          row.issuer && message('签发者 {0}', verbatim(row.issuer))
+        ],
+        [row.key && verbatim(row.key)],
+        [row.signature && verbatim(row.signature), row.signatureOid && 'OID ' + row.signatureOid],
         [validity]
       ];
       cells.forEach(([value, detail], i) => {
@@ -301,16 +325,25 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, retry }) 
   for (const step of model.steps) {
     const li = el('li');
     li.append(el('h4', step.title), el('p', step.first));
-    const details = el('details');
-    details.append(el('summary', '负责人及验收方式'), el('p', step.owner + '。' + step.verify));
+    const details = el('div', null, 'step-acceptance');
+    details.append(
+      el(
+        'p',
+        (locale) =>
+          translate(step.owner, locale) +
+          (locale === 'en' ? '. ' : '。') +
+          translate(step.verify, locale)
+      )
+    );
     if (step.guide === model.tls.guide) {
       const check = localCheck(model.tls, model.domain);
-      if (check) details.append(el('code', check.command), el('p', check.note));
+      if (check)
+        details.append(detailPanel(check.label, el('code', check.command), el('p', check.note)));
     }
     if (step.guide === model.tls.guide) {
       const client = el('button', '导入客户端复测记录', 'text-action');
       client.onclick = () => {
-        document.getElementById('client-form').closest('details').open = true;
+        document.getElementById('client-dialog').showModal();
         document.getElementById('client-json').focus();
       };
       details.append(client);
@@ -321,20 +354,20 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, retry }) 
   tasks.append(list);
   const end = el('div', null, 'report-end'),
     saveHost = el('div', null, 'save-observations');
-  const refs = el('details', null, 'rule-details');
+  const refs = el('section', null, 'rule-details');
   refs.append(
-    el('summary', '判读依据 · 规则 v' + catalog.version),
     el('p', '这里的项数统计探针实际取得的字段，失败的校验也算一项观测。传输与身份各自判读。')
   );
-  for (const id of [...new Set([...catalog.areas.tls, ...catalog.areas.identity])]) {
-    const s = catalog.sources[id];
-    const a = el('a', s.label);
-    a.href = s.url;
-    a.target = '_blank';
-    a.rel = 'noreferrer';
-    refs.append(a);
-  }
+  const standards = el('a', '采用标准');
+  standards.href = '#/standards/https';
+  refs.append(standards);
   end.append(saveHost);
+  if (model.sample) {
+    const cases = el('button', '查看样例', 'quiet-action');
+    cases.type = 'button';
+    cases.dataset.panel = 'case-library';
+    end.append(cases);
+  }
   if (retry) {
     const retest = el('button', '重新检查', 'text-action');
     retest.onclick = retry;

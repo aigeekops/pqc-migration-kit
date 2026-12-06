@@ -4,6 +4,9 @@ inputs:
   report:
     description: Path to an exported project JSON inside the caller workspace
     required: true
+  language:
+    description: Language for human-readable findings (zh or en)
+    default: 'zh'
   fail-on-regression:
     description: Fail when the latest comparable real measurement regresses from verified to action
     default: 'false'
@@ -16,11 +19,12 @@ runs:
     - name: Replay the saved report
       shell: bash
       env:
+        REPORT_LANGUAGE: ${{ inputs.language }}
         REPORT_FILE: ${{ inputs.report }}
         FAIL_REGRESSION: ${{ inputs.fail-on-regression }}
       run: |
         set -euo pipefail
-        args=()
+        args=(--lang "$REPORT_LANGUAGE")
         case "$FAIL_REGRESSION" in
           true) args+=(--fail-on-regression) ;;
           false) ;;

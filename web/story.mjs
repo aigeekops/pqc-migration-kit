@@ -1,3 +1,5 @@
+import { writeText } from './language-ui.mjs';
+import { translate } from './i18n.mjs';
 import { stories } from './stories.mjs';
 
 const canvas = document.getElementById('order-art');
@@ -47,7 +49,7 @@ function text(label, x, y, size, color, align = 'left', weight = 600) {
   ctx.textAlign = align;
   ctx.textBaseline = 'middle';
   ctx.fillStyle = color;
-  ctx.fillText(label, x, y);
+  ctx.fillText(translate(label), x, y, align === 'center' ? 180 : 350);
 }
 function board(x, y) {
   ctx.save();
@@ -299,16 +301,16 @@ function draw(progress = 0.56) {
 function show() {
   const s = stories[area],
     current = s.steps[step];
-  $('story-caption').textContent = current[1];
-  $('story-title').textContent = s.title;
-  $('story-intro').textContent = s.intro;
-  $('story-owner').textContent = s.owner;
-  $('story-action').textContent = s.action;
-  $('story-check').textContent = s.verify;
-  $('story-play').textContent = playing ? '暂停演示' : step === 2 ? '重播演示' : '播放演示';
+  writeText($('story-caption'), current[1]);
+  writeText($('story-title'), s.title);
+  writeText($('story-intro'), s.intro);
+  writeText($('story-owner'), s.owner);
+  writeText($('story-action'), s.action);
+  writeText($('story-check'), s.verify);
+  writeText($('story-play'), playing ? '暂停演示' : step === 2 ? '重播演示' : '播放演示');
   const buttons = [...$('story-steps').children];
   buttons.forEach((b, i) => {
-    b.textContent = s.steps[i][0];
+    writeText(b, s.steps[i][0]);
     b.setAttribute('aria-pressed', String(i === step));
   });
   draw();
@@ -374,3 +376,5 @@ new IntersectionObserver((entries) => {
   if (!entries[0].isIntersecting && playing) pauseStory();
 }).observe(canvas);
 reduced.addEventListener('change', () => draw());
+
+window.addEventListener('pqc:language', () => draw());

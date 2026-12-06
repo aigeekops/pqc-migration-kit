@@ -5,92 +5,110 @@
     "fips203": {
       "label": "FIPS 203 · ML-KEM 密钥封装",
       "kind": "nist",
-      "url": "https://csrc.nist.gov/pubs/fips/203/final"
+      "url": "https://csrc.nist.gov/pubs/fips/203/final",
+      "use": "规定 ML-KEM 的密钥封装算法。"
     },
     "fips204": {
       "label": "FIPS 204 · ML-DSA 签名",
       "kind": "nist",
-      "url": "https://csrc.nist.gov/pubs/fips/204/final"
+      "url": "https://csrc.nist.gov/pubs/fips/204/final",
+      "use": "规定 ML-DSA 数字签名算法。"
     },
     "fips205": {
       "label": "FIPS 205 · SLH-DSA 签名",
       "kind": "nist",
-      "url": "https://csrc.nist.gov/pubs/fips/205/final"
+      "url": "https://csrc.nist.gov/pubs/fips/205/final",
+      "use": "规定 SLH-DSA 数字签名算法。"
     },
     "rfc9846": {
       "label": "RFC 9846 · TLS 1.3",
       "kind": "rfc",
-      "url": "https://www.rfc-editor.org/rfc/rfc9846.html"
+      "url": "https://www.rfc-editor.org/rfc/rfc9846.html",
+      "use": "区分服务端选组、重试请求和握手签名。"
     },
     "rfc10024": {
       "label": "RFC 10024 · TLS 混合密钥组",
       "kind": "rfc",
-      "url": "https://www.rfc-editor.org/rfc/rfc10024.html"
+      "url": "https://www.rfc-editor.org/rfc/rfc10024.html",
+      "use": "核对 TLS 1.3 中三种 ECDHE 与 ML-KEM 混合组。"
     },
     "rfc9881": {
       "label": "RFC 9881 · ML-DSA 证书标识",
       "kind": "rfc",
-      "url": "https://www.rfc-editor.org/rfc/rfc9881.html"
+      "url": "https://www.rfc-editor.org/rfc/rfc9881.html",
+      "use": "识别 X.509 中的 ML-DSA 公钥与签名标识。"
     },
     "rfc9909": {
       "label": "RFC 9909 · SLH-DSA 证书标识",
       "kind": "rfc",
-      "url": "https://www.rfc-editor.org/rfc/rfc9909.html"
+      "url": "https://www.rfc-editor.org/rfc/rfc9909.html",
+      "use": "识别 X.509 中的 SLH-DSA 标识。"
     },
     "rfc9935": {
       "label": "RFC 9935 · ML-KEM 公钥标识",
       "kind": "rfc",
-      "url": "https://www.rfc-editor.org/rfc/rfc9935.html"
+      "url": "https://www.rfc-editor.org/rfc/rfc9935.html",
+      "use": "识别证书和公开材料中的 ML-KEM 公钥标识。"
     },
     "rfc10073": {
       "label": "RFC 10073 · 复合 ML-DSA 签名",
       "kind": "rfc",
-      "url": "https://www.rfc-editor.org/rfc/rfc10073.html"
+      "url": "https://www.rfc-editor.org/rfc/rfc10073.html",
+      "use": "识别规范列出的复合 ML-DSA 签名标识。"
     },
     "iana": {
       "label": "IANA · TLS Supported Groups",
       "kind": "iana",
-      "url": "https://www.iana.org/assignments/tls-parameters/tls-parameters.xhtml#tls-parameters-8"
+      "url": "https://www.iana.org/assignments/tls-parameters/tls-parameters.xhtml#tls-parameters-8",
+      "use": "核对握手里返回的组名、编号和规范出处。"
     },
     "bip0141": {
       "label": "BIP 141 · 隔离见证",
       "kind": "bip",
-      "url": "https://github.com/bitcoin/bips/blob/master/bip-0141.mediawiki"
+      "url": "https://github.com/bitcoin/bips/blob/master/bip-0141.mediawiki",
+      "use": "读取隔离见证输出的版本和见证程序。"
     },
     "bip0341": {
       "label": "BIP 341 · Taproot",
       "kind": "bip",
-      "url": "https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki"
+      "url": "https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki",
+      "use": "识别 P2TR 输出脚本中直接可见的输出公钥。"
     },
     "s3": {
       "label": "AWS S3 · 对象加密元数据",
       "kind": "vendor",
-      "url": "https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html"
+      "url": "https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html",
+      "use": "读取指定对象版本返回的服务端加密字段。"
     },
     "kms": {
       "label": "AWS KMS · 密钥元数据",
       "kind": "vendor",
-      "url": "https://docs.aws.amazon.com/kms/latest/APIReference/API_DescribeKey.html"
+      "url": "https://docs.aws.amazon.com/kms/latest/APIReference/API_DescribeKey.html",
+      "use": "核对密钥标识、类型、状态和允许用途。"
     },
     "esplora": {
       "label": "Esplora · 链上索引字段",
       "kind": "vendor",
-      "url": "https://github.com/Blockstream/esplora/blob/master/API.md"
+      "url": "https://github.com/Blockstream/esplora/blob/master/API.md",
+      "use": "按输出编号读取交易、确认与花费状态。"
     },
     "cloudflare": {
       "label": "Cloudflare · 回源后量子能力",
       "kind": "vendor",
-      "url": "https://developers.cloudflare.com/ssl/post-quantum-cryptography/pqc-to-origin/"
+      "url": "https://developers.cloudflare.com/ssl/post-quantum-cryptography/pqc-to-origin/",
+      "use": "分别核对访问 CDN 和从 CDN 回源的连接。"
     },
     "cabf": {
       "label": "CA/Browser Forum · 公共 TLS 证书基线",
       "kind": "ecosystem",
-      "url": "https://github.com/cabforum/servercert/blob/main/docs/BR.md"
+      "url": "https://github.com/cabforum/servercert/blob/main/docs/BR.md",
+      "use": "核对公共 TLS 证书的签发要求及适用范围。"
     },
     "awsmodel": {
       "label": "AWS SDK · KMS 密钥类型与用途",
       "kind": "vendor",
-      "url": "https://github.com/boto/botocore/blob/develop/botocore/data/kms/2014-11-01/service-2.json"
+      "url": "https://github.com/boto/botocore/blob/develop/botocore/data/kms/2014-11-01/service-2.json",
+      "use": "核对 SDK 公布的密钥类型和用途枚举。"
     }
   },
   "areas": {

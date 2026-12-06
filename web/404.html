@@ -28,30 +28,48 @@
       <h1 id="status">正在打开网站报告…</h1>
       <a id="home" href="./">返回网站检查</a>
     </main>
-    <noscript>打开域名报告需要启用 JavaScript。</noscript>
+    <noscript
+      >打开域名报告需要启用 JavaScript。
+      <span lang="en">Enable JavaScript to open a website report.</span></noscript
+    >
     <script type="module">
       const url = new URL(location.href);
       const path = new URL(url);
       path.pathname = path.pathname.replace(/\/+$/, '');
       const base = new URL('.', path);
-      document.getElementById('home').href = base.href;
+      const selected = (url.searchParams.get('lang') || '').toLowerCase().split('-')[0];
+      if (selected === 'zh' || selected === 'en') base.searchParams.set('lang', selected);
+      const home = document.getElementById('home');
+      const status = document.getElementById('status');
+      home.href = base.href;
+      // Invalid nested paths may have no module at the inferred base.
+      let missing = '找不到这个页面 / Page not found';
       try {
+        const { browserLanguage, translate } = await import(new URL('./i18n.mjs', base));
+        const locale = browserLanguage(url);
+        document.documentElement.lang = locale === 'en' ? 'en' : 'zh-CN';
+        document.title = translate(document.title, locale);
+        missing = translate('找不到这个页面', locale);
+        status.textContent = translate(status.textContent, locale);
+        home.textContent = translate(home.textContent, locale);
         const { domainInUrl } = await import(new URL('./site-route.mjs', base));
         const target = new URL(url);
         target.hash = '';
         const domain = domainInUrl(target, base);
         if (domain && target.pathname !== base.pathname && !target.pathname.endsWith('/404.html')) {
-          if (/^#\/(?:https|identity|storage|bitcoin|reports|updates)(?:\/|$)/.test(url.hash)) {
+          if (
+            /^#\/(?:https|identity|storage|bitcoin|reports|updates|standards)(?:\/|$)/.test(
+              url.hash
+            )
+          ) {
             base.hash = url.hash;
           } else {
             base.searchParams.set('site', domain);
           }
           location.replace(base);
-        } else {
-          document.getElementById('status').textContent = '找不到这个页面';
-        }
+        } else status.textContent = missing;
       } catch {
-        document.getElementById('status').textContent = '找不到这个页面';
+        status.textContent = missing;
       }
     </script>
   </body>

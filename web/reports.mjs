@@ -1,3 +1,4 @@
+import { translate } from './i18n.mjs';
 import catalog from './standards.mjs';
 import { migrationTasks } from './migration.mjs';
 
@@ -38,6 +39,12 @@ const firstProjectRules = {
 
 // Append a release with only the rules it changes. Earlier entries remain replayable.
 export const releases = [
+  {
+    version: '0.3.0',
+    date: '2026-12-06',
+    title: '采用标准与工具更新',
+    note: '每个工具先展示订单演示和升级办法。简体中文和英文共用判定规则。采用标准页单独列出当前依据和自动比对状态。'
+  },
   {
     version: '0.2.1',
     date: '2026-12-06',
@@ -214,7 +221,9 @@ export async function makeRecord(project, area, facts, options = {}) {
     if (typeof value === 'string' && value.trim())
       context[name] = await pseudonym(project, 'condition/' + name, [value]);
   }
-  const reference = keyReference ? await pseudonym(project, 'storage/kms', [keyReference]) : undefined;
+  const reference = keyReference
+    ? await pseudonym(project, 'storage/kms', [keyReference])
+    : undefined;
   return validateRecord({
     id: crypto.randomUUID(),
     area,
@@ -245,7 +254,8 @@ export function validateRecord(item) {
   ensure([1, 2].includes(item.revision), '这份报告使用了尚不支持的规则版本。');
   ensure(
     (item.subject === null || (typeof item.subject === 'string' && hash.test(item.subject))) &&
-      (item.condition === null || (typeof item.condition === 'string' && hash.test(item.condition))),
+      (item.condition === null ||
+        (typeof item.condition === 'string' && hash.test(item.condition))),
     '报告的对象或测量条件编号无效。'
   );
   ensure(
@@ -274,7 +284,9 @@ export function validateRecord(item) {
   const context = {};
   if (item.context !== undefined) {
     ensure(object(item.context), '测量条件字段无效。');
-    for (const [name, value] of Object.entries(item.context).sort(([a], [b]) => a.localeCompare(b))) {
+    for (const [name, value] of Object.entries(item.context).sort(([a], [b]) =>
+      a.localeCompare(b)
+    )) {
       ensure(
         Object.hasOwn(conditionLabels, name) && typeof value === 'string' && hash.test(value),
         '测量条件字段无效。'
@@ -327,7 +339,10 @@ export function readProject(input) {
     '无法识别报告格式或记录数量超出范围。'
   );
   const records = data.records.map(validateRecord);
-  ensure(new Set(records.map((r) => r.id)).size === records.length, '同一份报告内出现重复记录编号。');
+  ensure(
+    new Set(records.map((r) => r.id)).size === records.length,
+    '同一份报告内出现重复记录编号。'
+  );
   return { format: data.format, project: data.project, records };
 }
 
@@ -367,7 +382,11 @@ export function evaluate(record, revision = rules[record.area].revision) {
       if (!['ServerHello', 'Finished'].includes(f.stage) || !f.group)
         return decision('missing', '最终选择待核对', '补握手阶段、协议和最终组名。');
       if (f.method === 'classical-fallback' || f.method === 'legacy-only-fallback')
-        return decision('missing', '结果来自传统参数回退', '用同时支持目标混合组的客户端重新核对。');
+        return decision(
+          'missing',
+          '结果来自传统参数回退',
+          '用同时支持目标混合组的客户端重新核对。'
+        );
       if (f.protocol !== 'TLSv1.3')
         return decision('missing', '协议或组的适用范围待核对', '补同一入口的 TLS 版本与目标组。');
       if (!hybrid(f.group)) {
@@ -383,13 +402,18 @@ export function evaluate(record, revision = rules[record.area].revision) {
           '核对注册项、协议支持与项目目标。'
         );
       }
-      if (f.kind === 'client' && f.stage === 'Finished' && (f.success === false || f.httpStatus >= 400))
+      if (
+        f.kind === 'client' &&
+        f.stage === 'Finished' &&
+        (f.success === false || f.httpStatus >= 400)
+      )
         return decision(
           'action',
           '客户端完成握手，业务验收失败',
           '定位这次测试的业务响应，并以相同客户端与用例复测。'
         );
-      if (revision === 1) return decision('observed', '服务端选中标准混合组', '保留这次入口选组记录。');
+      if (revision === 1)
+        return decision('observed', '服务端选中标准混合组', '保留这次入口选组记录。');
       if (
         f.kind === 'client' &&
         ['client', 'fixture'].includes(record.source) &&
@@ -431,7 +455,11 @@ export function evaluate(record, revision = rules[record.area].revision) {
             : '从实际使用该公钥的服务或 SSH 配置核对公开材料指纹和用途。'
         );
       if (!f.leaf || !f.signature || f.trusted !== true)
-        return decision('missing', '证书链证据待补', '取得叶证书、签发算法及目标客户端的信任结果。');
+        return decision(
+          'missing',
+          '证书链证据待补',
+          '取得叶证书、签发算法及目标客户端的信任结果。'
+        );
       return decision(
         'observed',
         '已取得入口证书与探针信任记录',
@@ -489,7 +517,11 @@ export function evaluate(record, revision = rules[record.area].revision) {
           '启用链上收款时，选一张测试订单核对相应输出。'
         );
       if (f.kind === 'address')
-        return decision('missing', '已取得单一地址的观察', '用商家订单记录找出收款交易和输出编号。');
+        return decision(
+          'missing',
+          '已取得单一地址的观察',
+          '用商家订单记录找出收款交易和输出编号。'
+        );
       if (
         !f.confirmed ||
         f.unknown ||
@@ -498,9 +530,17 @@ export function evaluate(record, revision = rules[record.area].revision) {
       )
         return decision('missing', '交易或花费状态待核对', '补同一主网输出的确认与花费记录。');
       if (revision === 2 && (!f.selected || !record.subject))
-        return decision('missing', '已查交易，订单的输出待定位', '从收款系统取得 TXID 和对应输出编号。');
+        return decision(
+          'missing',
+          '已查交易，订单的输出待定位',
+          '从收款系统取得 TXID 和对应输出编号。'
+        );
       if (f.spent > 0 && f.open === 0)
-        return decision('observed', '所查输出已花费', '作为历史样例归档，单独核对仍未花费的订单输出。');
+        return decision(
+          'observed',
+          '所查输出已花费',
+          '作为历史样例归档，单独核对仍未花费的订单输出。'
+        );
       if (f.unknownScripts || !Number.isSafeInteger(f.keys))
         return decision(
           'missing',
@@ -601,38 +641,71 @@ export function taskForRecord(record) {
     ];
   }
   if (f.kind === 'unused')
-    return { owner: '收款系统维护者', verify: '启用链上收款后，保存一笔测试订单的交易与输出记录。' };
+    return {
+      owner: '收款系统维护者',
+      verify: '启用链上收款后，保存一笔测试订单的交易与输出记录。'
+    };
   return migrationTasks[
     f.spent > 0 && f.open === 0 && !f.unknown && !f.pending ? 'bitcoinHistory' : 'bitcoinCheck'
   ];
 }
 
-export function markdown(project) {
+export function assignmentText(record, key, locale) {
+  const value = record[key];
+  if (
+    key === 'component' &&
+    record.sample &&
+    record.source === 'fixture' &&
+    value === '开发板网店演示'
+  )
+    return translate(value, locale);
+  if (
+    key === 'owner' &&
+    record.sample &&
+    record.id.startsWith('deb0b04d-') &&
+    value === '结账网关维护者'
+  )
+    return translate(value, locale);
+  return value;
+}
+
+export function markdown(project, locale = 'zh') {
+  const t = (value) => translate(value, locale);
   const clean = (s) => String(s).replace(/[\\\x60*_#<>\[\]|!()]/g, (c) => '\\' + c);
-  const lines = ['# 密码学升级任务', ''];
+  const field = (name, value) => '- ' + t(name) + (locale === 'en' ? ': ' : ' ') + value;
+  const finding = (name, revision, text) =>
+    '- ' +
+    t(name) +
+    (locale === 'en' ? ' (r' + revision + '): ' : '（r' + revision + '） ') +
+    t(text);
+  const lines = [t('# 密码学升级任务'), ''];
   for (const r of project.records) {
     const rule = rules[r.area],
       old = evaluate(r, r.revision),
       now = evaluate(r),
       task = taskForRecord(r);
+    const facts = Object.entries(r.facts).map(
+      ([name, value]) => t(labels[name] || name) + ' ' + clean(value)
+    );
     lines.push(
-      '## ' + rule.title + ' · ' + (r.sample ? '演示 · ' : '') + clean(r.component || shortSubject(r)),
+      '## ' +
+        t(rule.title) +
+        ' · ' +
+        (r.sample ? t('演示') + ' · ' : '') +
+        clean(assignmentText(r, 'component', locale) || t(shortSubject(r))),
       '',
-      '- 对象编号 ' + (r.subject || '待补'),
-      '- 维护人 ' + clean(r.owner || '待认领'),
-      '- 采集时间 ' + (r.observedAt || '待补'),
-      '- 来源 ' + r.source,
-      '- 当时结论（r' + r.revision + '） ' + old.summary,
-      '- 当前结论（r' + rule.revision + '） ' + now.summary,
-      '- 修改位置 ' + task.owner,
-      '- 下一步 ' + now.next,
-      '- 验收方法 ' + task.verify,
-      '- 观测字段 ' +
-        Object.entries(r.facts)
-          .map(([name, value]) => (labels[name] || name) + ' ' + clean(value))
-          .join(' / '),
-      '- 规则 ' + rule.id,
-      '- 依据 ' + catalog.sources[rule.source].url,
+      field('对象编号', r.subject || t('待补')),
+      field('维护人', clean(assignmentText(r, 'owner', locale) || t('待认领'))),
+      field('采集时间', r.observedAt || t('待补')),
+      field('来源', r.source),
+      finding('当时结论', r.revision, old.summary),
+      finding('当前结论', rule.revision, now.summary),
+      field('修改位置', t(task.owner)),
+      field('下一步', t(now.next)),
+      field('验收方法', t(task.verify)),
+      field('观测字段', facts.join(' / ')),
+      field('规则', rule.id),
+      field('依据', catalog.sources[rule.source].url),
       ''
     );
   }

@@ -1,3 +1,4 @@
+import { translate } from './i18n.mjs';
 import catalog from './standards.mjs';
 
 const NOT_OBSERVED = '未取得';
@@ -154,6 +155,7 @@ function objectEncryption(doc) {
   return {
     facts: { kind: 'object', mode: recognized ? (customer ? 'SSE-C' : mode) : null },
     guide: recognized && (mode === 'aws:kms' || mode === 'aws:kms:dsse') ? 'objectKms' : 'objectOther',
+    displayScope: locale => 'HeadObject' + (typeof doc.VersionId === 'string' ? ' · ' + translate('版本', locale) + ' ' + doc.VersionId : ''),
     taskScope: 'HeadObject' + (typeof doc.VersionId === 'string' ? ' · 版本 ' + doc.VersionId : ''),
     state: [recognized ? '对象元数据' : '对象算法待核对', recognized ? 'blue' : 'neutral'],
     title: recognized ? '对象记录了 ' + label : '对象加密字段待确认',
@@ -216,6 +218,7 @@ export function inspectStorage(text) {
   if (Array.isArray(key.EncryptionAlgorithms)) rows.push(['支持的加密算法', key.EncryptionAlgorithms.filter(v => typeof v === 'string').join('、') || NOT_OBSERVED]);
   return {
     facts: { kind: 'kms', spec, usage, state: key.KeyState },
+    displayScope: locale => 'DescribeKey · ' + (identifier || translate('标识待补', locale)) + ' · ' + spec + ' / ' + usage,
     guide: rsaEncryption ? 'rsaWrap' : 'keyUse', taskScope: 'DescribeKey · ' + (identifier || '标识待补') + ' · ' + spec + ' / ' + usage,
     state: ['密钥能力', 'blue'], title: 'KMS 密钥 ' + spec, detail, rows,
     note: '证据来自粘贴的 DescribeKey 记录。密钥使用记录与对象元数据可以补足实际部署证据。',
