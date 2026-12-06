@@ -7,7 +7,7 @@ import { translate } from '../web/i18n.mjs';
 
 const base = new URL('https://pages.example.com/project/');
 const row = (group, label) => group.find((r) => r.label === label);
-const instructions = (step, entrance, domain = 'shop.example.org') => upgradeStep(step, entrance, domain);
+const instructions = (step, entrance) => upgradeStep(step, entrance);
 function withRaw(facts, chain = sampleReport.chain) {
   return buildSiteReport({ ...sampleReport, raw: { ...sampleReport.raw, ...facts }, chain });
 }
@@ -50,6 +50,28 @@ test('failed trust is observed, actionable and ordered ahead of other issues', (
   assert.equal(report.steps[0].guide, 'certTrust');
   assert.equal(translate(report.steps[1].finding, 'zh'), '入口仍接受 TLS 1.0');
   assert.equal(report.error, 'CERT_HAS_EXPIRED');
+});
+test('recognized CDN evidence retains public observations and keeps origin remediation separate', () => {
+  const input = {
+    ...sampleReport,
+    domain: 'shop.example.org',
+    raw: { ...sampleReport.raw, minTlsVersion: 'TLSv1.0', authorized: false, authorizationError: 'CERT_HAS_EXPIRED' }
+  };
+  const origin = buildSiteReport(input);
+  for (const provider of [{ id: 'cloudflare', name: 'Cloudflare' }, { id: 'fastly', name: 'Fastly' }]) {
+    const edge = buildSiteReport({ ...input, provider });
+    assert.equal(edge.cdnProvider, provider.name);
+    assert.deepEqual(edge.transport, origin.transport);
+    assert.deepEqual(edge.certificates, origin.certificates);
+    assert.deepEqual(edge.chain, origin.chain);
+    assert.equal(edge.error, origin.error);
+    assert.deepEqual(edge.steps, []);
+  }
+  assert.equal(buildSiteReport({ ...input, domain: 'shop.pages.dev' }).cdnProvider, 'Cloudflare');
+  assert.equal(buildSiteReport({ ...input, domain: 'distribution.cloudfront.net' }).cdnProvider, 'Amazon CloudFront');
+  const cloudHost = buildSiteReport({ ...input, domain: 'pages.dev.shop.example.org', provider: { id: 'aws' } });
+  assert.equal(cloudHost.cdnProvider, null);
+  assert.equal(cloudHost.steps[0].guide, 'certTrust');
 });
 test('missing certificate collection and inconclusive probes stay unmeasured', () => {
   const report = withRaw({
@@ -95,9 +117,8 @@ test('upgrade instructions match the chosen endpoint and observed settings in bo
     acceptsRsaKeyExchange: 'accepted'
   });
   const [legacy, rsa, hybrid] = report.steps;
-  assert.match(instructions(legacy, 'cloudflare').location, /Minimum TLS Version/);
-  assert.match(instructions(rsa, 'cloudflare').actions[0], /TLS_RSA_WITH_/);
-  assert.match(instructions(rsa, 'cloudflare').requirement, /Advanced Certificate Manager/);
+  assert.deepEqual(websiteEntrances.map(([id]) => id), ['other', 'nginx']);
+  assert.match(upgradeSetup('other').prepare, /自己维护/);
   assert.equal(instructions(legacy, 'nginx').snippet.command, 'ssl_protocols TLSv1.2 TLSv1.3;');
   assert.match(instructions(legacy, 'nginx').requirement, /NGINX 1\.13\.0\+/);
   assert.equal(instructions(rsa, 'nginx').snippet.command, ':!kRSA');
@@ -107,15 +128,11 @@ test('upgrade instructions match the chosen endpoint and observed settings in bo
   assert.match(instructions(hybrid, 'nginx').actions.join(' '), /nginx -V.*ssl_ecdh_curve/);
   const rsaOnly = withRaw({ minTlsVersion: 'inconclusive', acceptsRsaKeyExchange: 'accepted' }).steps[0];
   assert.doesNotMatch(instructions(rsaOnly, 'nginx').actions.join(' '), /ssl_protocols/);
-  assert.match(upgradeSources(rsaOnly, 'cloudflare')[0][1], /cipher-suites/);
-  const pages = instructions(rsa, 'cloudflare', 'shop.pages.dev');
-  assert.match(pages.actions[0], /由平台管理/);
-  assert.equal(pages.snippet, undefined);
-  assert.match(translate(pages.actions[0], 'en'), /Cloudflare manages/);
+  assert.match(upgradeSources(rsaOnly, 'nginx')[0][1], /ssl_ciphers/);
   for (const [entrance, label] of websiteEntrances) {
-    const { prepare, apply, scope, versionCheck, syntaxCheck } = upgradeSetup(entrance);
+    const { prepare, apply, versionCheck, syntaxCheck } = upgradeSetup(entrance);
     const names = [
-      label, prepare, apply, scope, versionCheck?.label, versionCheck?.note, syntaxCheck?.label,
+      label, prepare, apply, versionCheck?.label, versionCheck?.note, syntaxCheck?.label,
       ...report.steps.flatMap(step => {
         const { title, location, requirement, snippet, actions } = instructions(step, entrance);
         return [step.finding, step.goal, title, location, requirement, snippet?.label, ...actions];

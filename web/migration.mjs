@@ -4,7 +4,7 @@ import { normalizeDomain } from './evidence.mjs';
 
 export const migrationTasks = {
   tlsClassical: {
-    title: '在测试入口启用混合密钥组', owner: '终止 HTTPS 的 CDN、负载均衡器或反向代理',
+    title: '在测试入口启用混合密钥组', owner: '自管 HTTPS 网关、负载均衡器或反向代理',
     goal: '支持混合组的客户端以默认设置协商到目标组。受支持的客户端通过证书校验并完成业务请求。',
     first: '确认哪一层终止 TLS，再核对该层的软件版本或托管设置。在测试域名启用它支持的 TLS 1.3 标准混合组，例如 X25519MLKEM768。',
     verify: '用正式支持的客户端完成请求，记录选中的组、证书校验和响应。新旧客户端都通过后，再灰度到生产入口。'

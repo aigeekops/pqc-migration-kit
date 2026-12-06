@@ -41,6 +41,12 @@ const firstProjectRules = {
 // Append a release with only the rules it changes. Earlier entries remain replayable.
 export const releases = [
   {
+    version: '0.4.10',
+    date: '2026-12-07',
+    title: 'CDN 入口与自管源站分别核对',
+    note: '识别到 CDN 时保留公网 TLS 和证书结果，并引导维护者单独复测源站。整改路径聚焦自部署入口。'
+  },
+  {
     version: '0.4.9',
     date: '2026-12-07',
     title: '示例报告展示完整复测命令',

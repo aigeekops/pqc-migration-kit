@@ -161,6 +161,12 @@ function showWebsite(report, sample) {
   const host = $('site-report');
   renderSiteReport(host, model, {
     shareUrl: () => reportUrl(report.domain,undefined,language).href,
+    checkOrigin: () => {
+      const input = $('site-target');
+      input.scrollIntoView({ block: 'center' });
+      input.focus({ preventScroll: true });
+      input.select();
+    },
     retry: sample ? null : () => queryWebsite(report.domain),
     saveRecords: controls => void saveSiteObservations(controls, items)
   });

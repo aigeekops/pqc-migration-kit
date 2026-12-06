@@ -19,7 +19,7 @@ An open-source toolkit for developers and operators upgrading the cryptography o
 2. **Make changes in staging.** The self-managed NGINX guide shows where to edit, the required versions and the configuration to change. Read and copy individual configuration snippets and retest commands, or copy the full migration checklist.
 3. **Retest the same asset.** For HTTPS, import a handshake and request from a supported browser or SDK, including the negotiated group, certificate verification and application response. The project report prioritizes earlier observations collected under matching conditions.
 
-A public HTTPS check measures the endpoint serving the submitted hostname. For a proxied site, verify the visitor connection and your origin separately. For internal services, import a local client observation and inspect public certificates and keys in the browser.
+A public HTTPS check measures the endpoint serving the submitted hostname. When the report identifies a CDN, it retains the visitor-facing TLS and certificate results and prompts you to retest your self-managed origin. For internal services, import a local client observation and inspect public certificates and keys in the browser.
 
 ## Project reports and CI
 

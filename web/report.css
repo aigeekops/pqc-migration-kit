@@ -426,6 +426,10 @@ button:disabled {
   color: var(--muted);
   max-width: 64em;
 }
+.origin-check > p,
+.origin-check > .task-actions {
+  margin-top: 0.55rem;
+}
 .next-steps .save-observations {
   margin-block: 0.95rem 0;
   gap: 0.5rem;

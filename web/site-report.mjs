@@ -52,6 +52,22 @@ const roles = new Map([
   ['intermediate', '中间证书'],
   ['root', '根或交叉签发证书']
 ]);
+const cdnProviders = new Map([
+  ['cloudflare', 'Cloudflare'],
+  ['fastly', 'Fastly'],
+  ['cloudfront', 'Amazon CloudFront'],
+  ['aws-cloudfront', 'Amazon CloudFront'],
+  ['akamai', 'Akamai'],
+  ['imperva', 'Imperva'],
+  ['bunny', 'Bunny CDN'],
+  ['cdn77', 'CDN77'],
+  ['gcore', 'Gcore']
+]);
+const cdnHostSuffixes = [
+  ['.pages.dev', 'Cloudflare'],
+  ['.workers.dev', 'Cloudflare'],
+  ['.cloudfront.net', 'Amazon CloudFront']
+];
 const stepStates = {
   tlsClassical: ['待升级', 'warn'],
   tlsSelected: ['待复测', 'blue'],
@@ -85,6 +101,9 @@ function certificateSummary(identity) {
 
 export function buildSiteReport(report, sample = false) {
   const raw = report.raw || {};
+  const hostname = string(report.domain)?.toLowerCase() || '';
+  const cdnProvider = cdnProviders.get(string(report.provider?.id)?.toLowerCase()) ??
+    cdnHostSuffixes.find(([suffix]) => hostname.endsWith(suffix))?.[1] ?? null;
   const tls = describeTls(report),
     identity = describeSiteIdentity(report);
   const chain =
@@ -185,6 +204,7 @@ export function buildSiteReport(report, sample = false) {
     ip: string(report.resolvedIp),
     measured: formatTime(report.scannedAt),
     sample,
+    cdnProvider,
     headlineParts: trustFailed ? [certTitle, tlsTitle] : [tlsTitle, certTitle],
     headline: (trustFailed ? [certTitle, tlsTitle] : [tlsTitle, certTitle]).join('，'),
     tls,
@@ -204,7 +224,7 @@ export function buildSiteReport(report, sample = false) {
       from: shortDate(cert.validFrom),
       to: shortDate(cert.validTo)
     })),
-    steps
+    steps: cdnProvider ? [] : steps
   };
 }
 
@@ -249,6 +269,41 @@ function commandBlock(item, snippet = false) {
   return box;
 }
 
+function retestActions(retry, clientLabel = '导入复测记录', retryLabel = '重新检查本域名') {
+  const actions = el('div', null, 'task-actions');
+  const client = el('button', clientLabel, 'quiet-action');
+  client.type = 'button';
+  client.dataset.panel = 'client-dialog';
+  client.setAttribute('aria-haspopup', 'dialog');
+  actions.append(client);
+  if (retry) {
+    const retest = el('button', retryLabel, 'quiet-action');
+    retest.type = 'button';
+    retest.onclick = retry;
+    actions.append(retest);
+  }
+  return actions;
+}
+
+function renderOriginCheck(saveHost, checkOrigin, retry) {
+  const section = el('section', null, 'next-steps origin-check');
+  const actions = retestActions(retry, '导入源站复测记录', '重新检查公网入口');
+  const check = el('button', '检查源站测试域名', 'quiet-action');
+  check.type = 'button';
+  check.onclick = checkOrigin;
+  actions.prepend(check);
+  section.append(
+    el('h3', '单独检查自管源站'),
+    el('p', '上方是公网 CDN 的 TLS 和证书结果。项目有自管源站时，可单独复测。'),
+    actionLine('公网源站', '使用能直连源站的测试域名检查。'),
+    actionLine('内网源站', '在可访问源站的环境采集客户端记录，再导入工具。'),
+    actionLine('验收', '核对源站的 TLS 版本、最终密钥组、证书校验和业务响应。'),
+    actions,
+    saveHost
+  );
+  return section;
+}
+
 function renderUpgrade(model, saveHost, retry) {
   const section = el('section', null, 'next-steps'), head = el('div', null, 'section-head');
   const choice = el('select'), label = el('label', null, 'upgrade-entry'), field = el('span', null, 'select-field');
@@ -256,12 +311,12 @@ function renderUpgrade(model, saveHost, retry) {
   for (const [value, name] of websiteEntrances) choice.add(optionLabel(name, value));
   if (selectedEntrance && selectedEntrance.domain === model.domain) choice.value = selectedEntrance.value;
   field.append(choice);
-  label.append(el('strong', '网站 HTTPS 入口'), field);
+  label.append(el('strong', '自管 HTTPS 入口'), field);
 
   const requiresChanges = model.steps.some((step) =>
     ['tlsClassical', 'tlsLegacy', 'certTrust', 'certTraditional'].includes(step.guide));
   const planForEntrance = () => model.steps.map((step) => ({
-    ...step, ...upgradeStep(step, choice.value, model.domain), sources: upgradeSources(step, choice.value)
+    ...step, ...upgradeStep(step, choice.value), sources: upgradeSources(step, choice.value)
   }));
   const retestDomain = model.sample ? 'staging.example.org' : model.domain;
   const checks = [model.tls, model.identity].map((observation, index) => {
@@ -304,7 +359,7 @@ function renderUpgrade(model, saveHost, retry) {
   }));
 
   const draw = () => {
-    const { prepare, apply, scope, versionCheck, syntaxCheck } = upgradeSetup(choice.value);
+    const { prepare, apply, versionCheck, syntaxCheck } = upgradeSetup(choice.value);
     const list = el('ol', null, 'migration-steps');
     for (const step of planForEntrance()) {
       const li = el('li'), title = el('div', null, 'migration-step-title'), state = el('span', step.state[0], 'state');
@@ -339,7 +394,6 @@ function renderUpgrade(model, saveHost, retry) {
     const before = el('div', null, 'upgrade-prep');
     const setup = el('div');
     if (requiresChanges) setup.append(actionLine('改之前', prepare));
-    if (scope && !requiresChanges) setup.append(el('p', scope, 'report-hint'));
     if (versionCheck) {
       setup.append(el('p', '入口软件版本需在测试服务器确认。', 'report-hint'));
     }
@@ -354,19 +408,7 @@ function renderUpgrade(model, saveHost, retry) {
     const commands = el('div', null, 'upgrade-retests');
     commands.append(...checks.map(check => commandBlock(check)));
     after.append(commands, el('p', '受支持的客户端跑通业务后再上线。', 'report-hint'));
-    const verificationActions = el('div', null, 'task-actions');
-    const client = el('button', '导入复测记录', 'quiet-action');
-    client.type = 'button';
-    client.dataset.panel = 'client-dialog';
-    client.setAttribute('aria-haspopup', 'dialog');
-    verificationActions.append(client);
-    if (retry) {
-      const retest = el('button', '重新检查本域名', 'quiet-action');
-      retest.type = 'button';
-      retest.onclick = retry;
-      verificationActions.append(retest);
-    }
-    after.append(verificationActions);
+    after.append(retestActions(retry));
     content.replaceChildren(before, list, after);
   };
   choice.addEventListener('change', () => {
@@ -378,13 +420,14 @@ function renderUpgrade(model, saveHost, retry) {
   return section;
 }
 
-export function renderSiteReport(host, model, { shareUrl, saveRecords, retry }) {
+export function renderSiteReport(host, model, { shareUrl, saveRecords, checkOrigin, retry }) {
   const header = el('header', null, 'report-head');
   const meta = el('div', null, 'report-meta');
   meta.append(
     el('span', model.sample ? '演示数据' : '公网探针', 'source-badge'),
     el('strong', model.domain)
   );
+  if (model.cdnProvider) meta.append(el('span', message('CDN 入口 · {0}', model.cdnProvider), 'source-badge'));
   const detail = (locale) =>
     [
       model.ip,
@@ -490,11 +533,14 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, retry }) 
   } else chain.append(el('p', '本次未取得证书链。'));
   chain.append(el('p', '证书探针向同一 IP 另建连接，信任校验使用探针的信任库。', 'report-hint'));
   const saveHost = el('div', null, 'save-observations');
-  const tasks = renderUpgrade(model, saveHost, retry);
   const end = el('div', null, 'report-end');
   const standards = el('a', '采用标准', 'quiet-action');
   standards.href = '#/standards/https';
   end.append(standards);
-  host.replaceChildren(header, tasks, columns, chain, end);
+  if (model.cdnProvider) {
+    host.replaceChildren(header, columns, renderOriginCheck(saveHost, checkOrigin, retry), chain, end);
+  } else {
+    host.replaceChildren(header, renderUpgrade(model, saveHost, retry), columns, chain, end);
+  }
   saveRecords(saveHost);
 }
