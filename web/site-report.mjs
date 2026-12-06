@@ -263,15 +263,16 @@ function renderUpgrade(model, saveHost, retry) {
   const planForEntrance = () => model.steps.map((step) => ({
     ...step, ...upgradeStep(step, choice.value, model.domain), sources: upgradeSources(step, choice.value)
   }));
+  const retestDomain = model.sample ? 'staging.example.org' : model.domain;
   const checks = [model.tls, model.identity].map((observation, index) => {
-    const check = localCheck(observation, model.domain);
+    const check = localCheck(observation, retestDomain);
     return check && {
       ...check, label: index ? '证书链与域名校验' : 'TLS 握手复测',
       note: index ? '确认输出 Verify return code: 0 (ok)，再用目标客户端复测。' :
         '核对 TLS 协议和协商组，再用默认配置的浏览器或 SDK 验证业务。'
     };
   }).filter(Boolean);
-  const sampleNote = model.sample && '这是示例域名。实际执行时，请打开你自己的测试域名报告。';
+  const sampleNote = model.sample && message('示例命令使用 {0}。打开你的测试域名报告即可生成对应命令。', retestDomain);
   const boundaryNote = '公网报告测的是访客连接的入口。经过 CDN 时，请单独核对自管源站。';
   const terminalNote = '本机只有 LibreSSL 时，先安装 OpenSSL 3.5+。Mac 可用 Homebrew 安装 openssl@3。';
   head.append(el('h3', '怎么升级'), copyControl('复制升级清单', () => {

@@ -1,4 +1,6 @@
 {
+  "示例报告展示完整复测命令": "Complete retest commands in the sample report",
+  "示例报告使用标明用途的测试域名展示握手与证书命令。": "The sample report displays handshake and certificate commands with a clearly labeled example hostname.",
   "逐步整改与就地复制命令": "Step-by-step fixes and inline command copying",
   "网站报告按顺序展示改法、版本条件和验收。配置与复测命令可直接查看和复制。": "Website reports show changes, version requirements and checks in order. Configuration and retest commands are visible and ready to copy.",
   "发现": "Finding",
@@ -12,7 +14,7 @@
   "TLS 握手复测": "TLS handshake retest",
   "确认输出 Verify return code: 0 (ok)，再用目标客户端复测。": "Look for Verify return code: 0 (ok), then retest with the clients your project supports.",
   "核对 TLS 协议和协商组，再用默认配置的浏览器或 SDK 验证业务。": "Check the TLS protocol and negotiated group. Verify the application request using a browser or SDK with its default settings.",
-  "这是示例域名。实际执行时，请打开你自己的测试域名报告。": "This is an example hostname. Run commands from the report for your own test hostname.",
+  "示例命令使用 {0}。打开你的测试域名报告即可生成对应命令。": "The examples use {0}. Open your test hostname’s report to generate commands for that endpoint.",
   "入口软件版本需在测试服务器确认。": "Confirm the endpoint software version on the test server.",
   "应用到测试入口并复测": "Apply to the test endpoint and retest",
   "复测与验收": "Retest and verify",
