@@ -50,7 +50,7 @@ body {
   height: 3.15rem;
   font-size: 1.06rem;
 }
-.check-start .primary {
+.check-start .field-row .primary {
   min-width: 7rem;
   padding-inline: 1.25rem;
   background: var(--accent);
@@ -75,31 +75,31 @@ body {
 .start-links :is(a, button),
 .quiet-action,
 .foot nav a,
-.story-link {
+.story-link,
+:is(.form-actions, .file-tools) .primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.45rem;
   min-height: 2.75rem;
+  max-inline-size: 100%;
   padding: 0.35rem 0.7rem;
-  border: 1px solid var(--line);
   border-radius: 6px;
+  font: 600 0.89rem/1.4 var(--sans);
+  text-align: center;
+  white-space: normal;
+}
+.start-links :is(a, button),
+.quiet-action,
+.foot nav a,
+.story-link {
+  border: 1px solid var(--line);
   color: var(--accent-strong);
   background: var(--white);
-  font: 600 0.89rem/1.4 var(--sans);
   text-decoration: none;
   cursor: pointer;
 }
 .start-links #sample-site {
   background: var(--wash);
-}
-#sample-site::after {
-  content: '';
-  width: 0.42em;
-  height: 0.42em;
-  border: solid currentColor;
-  border-width: 1.5px 1.5px 0 0;
-  transform: rotate(45deg);
 }
 .start-links :is(a, button):hover,
 .quiet-action:hover,
@@ -121,9 +121,6 @@ body {
   color: var(--night);
   background: var(--signal);
   border-color: var(--signal);
-}
-.story-link::after {
-  content: '↓';
 }
 .story-link:hover {
   background: #a3f2ec;
@@ -152,15 +149,8 @@ body {
   font-size: 1.4rem;
   line-height: 1.35;
 }
-.dialog-head button {
-  min-width: 2.75rem;
-  min-height: 2.75rem;
-  line-height: 1;
-  font-size: 1.25rem;
-  background: var(--page);
-  color: var(--ink);
-  border: 0;
-  border-radius: 6px;
+.dialog-head .quiet-action {
+  flex: none;
 }
 .tool-dialog label {
   display: block;
@@ -500,10 +490,6 @@ button:disabled {
   min-height: 2.75rem;
   font-size: 0.86rem;
   font-weight: 650;
-}
-.stack-links a::after, .result-link::after {
-  margin-inline-start: 0.25rem;
-  content: '↗';
 }
 .result-meta .sample-label {
   font-size: 0.8rem;

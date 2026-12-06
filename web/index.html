@@ -133,7 +133,7 @@
                   ></textarea>
                   <div class="form-actions">
                     <button class="primary" type="submit">读取算法</button>
-                    <button class="example" type="button" id="open-key-file">选择本地文件</button>
+                    <button class="quiet-action" type="button" id="open-key-file">选择本地文件</button>
                     <input
                       type="file"
                       id="key-file"
@@ -245,10 +245,10 @@
         <div class="file-tools">
           <button type="button" id="import-btn" class="primary">导入 JSON</button
           ><input type="file" id="report-import" accept=".json,application/json" hidden />
-          <button type="button" id="export-json" class="example">导出 JSON</button
-          ><button type="button" id="export-md" class="example">导出 Markdown</button
-          ><button type="button" id="new-project" class="example">新建项目</button
-          ><button type="button" id="historic-example" class="example">试用历史报告</button>
+          <button type="button" id="export-json" class="quiet-action">导出 JSON</button
+          ><button type="button" id="export-md" class="quiet-action">导出 Markdown</button
+          ><button type="button" id="new-project" class="quiet-action">新建项目</button
+          ><button type="button" id="historic-example" class="quiet-action">试用历史报告</button>
         </div>
         <label class="project-label" for="project-select">本机项目</label>
         <div class="project-picker">
@@ -294,7 +294,7 @@
     <dialog id="storage-scope" class="tool-dialog" aria-labelledby="storage-scope-title">
       <div class="dialog-head">
         <h2 id="storage-scope-title">补充采集信息</h2>
-        <button type="button" data-close aria-label="关闭窗口">×</button>
+        <button type="button" class="quiet-action" data-close aria-label="关闭窗口">关闭</button>
       </div>
       <label for="bucket-name">桶名称</label><input id="bucket-name" maxlength="128" /><label
         for="object-name"
@@ -313,7 +313,7 @@
     <dialog id="payment-filter" class="tool-dialog" aria-labelledby="payment-filter-title">
       <div class="dialog-head">
         <h2 id="payment-filter-title">收款选项</h2>
-        <button type="button" data-close aria-label="关闭窗口">×</button>
+        <button type="button" class="quiet-action" data-close aria-label="关闭窗口">关闭</button>
       </div>
       <div id="payment-address-field">
         <label for="payment-address">收款地址（选填）</label>
@@ -337,14 +337,14 @@
     <dialog id="client-dialog" class="tool-dialog" aria-labelledby="client-dialog-title">
       <div class="dialog-head">
         <h2 id="client-dialog-title">导入本机客户端记录</h2>
-        <button type="button" data-close aria-label="关闭窗口">×</button>
+        <button type="button" class="quiet-action" data-close aria-label="关闭窗口">关闭</button>
       </div>
       <div id="client-dialog-error" role="status"></div>
       <form id="client-form">
         <label for="client-json">测试客户端导出的 JSON</label
         ><textarea id="client-json" rows="5" maxlength="24000" required></textarea>
-        <button type="submit" class="example">核对本机记录</button>
-        <button type="button" class="example" id="client-template">填入演示格式</button>
+        <button type="submit" class="quiet-action">核对本机记录</button>
+        <button type="button" class="quiet-action" id="client-template">填入演示格式</button>
       </form>
       <p class="field-note">
         使用同一次请求的握手、证书校验和业务响应记录。演示格式可直接试填。
@@ -353,7 +353,7 @@
     <dialog id="assignment" class="tool-dialog" aria-labelledby="assignment-title">
       <div class="dialog-head">
         <h2 id="assignment-title">填写组件与维护人</h2>
-        <button type="button" data-close aria-label="关闭窗口">×</button>
+        <button type="button" class="quiet-action" data-close aria-label="关闭窗口">关闭</button>
       </div>
       <label for="component">组件简称</label
       ><input id="component" maxlength="80" placeholder="例如结账网关" /><label for="owner"

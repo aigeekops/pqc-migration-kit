@@ -223,7 +223,7 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, retry }) 
     el('p', detail, 'network-meta')
   );
   const toolbar = el('div', null, 'report-tools');
-  const share = el('button', '复制报告链接', 'quiet-action'),
+  const share = el('button', model.sample ? '复制示例链接' : '复制最新报告链接', 'quiet-action'),
     print = el('button', '打印 / 存为 PDF', 'quiet-action');
   const feedback = el('span', '', 'feedback');
   feedback.setAttribute('role', 'status');
@@ -252,7 +252,7 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, retry }) 
       'p',
       model.sample
         ? '这份示例使用固定数据，可随链接反复查看。'
-        : '分享链接会查询该域名的最新可用结果。保存为 PDF 可保留本次观测。',
+        : '链接显示最近一次采集。可将本次结果存为 PDF，或保存到项目报告比较前后变化。',
       'report-hint'
     )
   );

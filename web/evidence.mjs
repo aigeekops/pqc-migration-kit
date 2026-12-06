@@ -6,7 +6,7 @@ const HYBRID_GROUPS = new Set(Object.keys(catalog.hybridGroups).map(name => name
 const PURE_GROUPS = new Set(['mlkem512', 'mlkem768', 'mlkem1024']);
 const CLASSICAL_GROUP = /^(?:x25519|x448|secp\d+r1|p-\d+|ffdhe\d+|brainpoolp\d+r1(?:tls13)?)$/i;
 const timeFormat = new Intl.DateTimeFormat('zh-CN', {
-  dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Shanghai'
+  dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Asia/Shanghai'
 });
 
 const rsaTransport = {

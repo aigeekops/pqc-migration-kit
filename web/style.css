@@ -46,7 +46,6 @@ button, input, textarea { font: inherit; }
 button { cursor: pointer; }
 a { color: var(--accent-strong); text-decoration: none; }
 a[target="_blank"] { font-weight: 620; border-radius: 3px; }
-a[target="_blank"]::after { content: " ↗" / ""; font-family: var(--sans); }
 a[target="_blank"]:hover { background: var(--wash); }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
 h1, h2, h3, p, figure { margin: 0; }
@@ -178,16 +177,6 @@ textarea { resize: vertical; }
 .primary:hover { background: var(--accent-strong); }
 .examples, .form-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; margin-top: .8rem; }
 .examples span, .field-note { color: var(--muted); font-size: .875rem; }
-.examples button, .example {
-  padding: .3rem .6rem;
-  min-height: 34px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: var(--white);
-  color: var(--accent-strong);
-  font-size: .875rem;
-}
-.examples button:hover, .example:hover { border-color: var(--accent); background: var(--wash); }
 .field-note { margin-top: .72rem; }
 .alternate { margin-top: 1rem; }
 summary { cursor: pointer; }

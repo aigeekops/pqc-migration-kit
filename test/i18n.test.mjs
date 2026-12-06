@@ -42,7 +42,7 @@ test('clean and language-specific links resolve to the same asset on a Pages pro
 test('presentation templates localize measurement time and preserve opaque names', () => {
   assert.equal(translate('已取得 4 / 6 项', 'en'), '4 / 6 fields observed');
   assert.equal(translate('服务器选中 X25519MLKEM768', 'en'), 'The server selected X25519MLKEM768');
-  assert.match(translate(formatTime('2026-12-06T04:00:00Z'), 'en'), /2026-12-06 12:00.*UTC\+8/);
+  assert.match(translate(formatTime('2026-12-06T04:00:37Z'), 'en'), /2026-12-06 12:00:37.*UTC\+8/);
   assert.equal(translate(message('签发者 {0}', verbatim('项目报告')), 'en'), 'Issued by 项目报告');
   assert.equal(translate(message('签发者 {0}', verbatim('项目报告')), 'zh'), '签发者 项目报告');
   const object = inspectStorage('{"ServerSideEncryption":"AES256","VersionId":"项目报告"}');

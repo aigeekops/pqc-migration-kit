@@ -56,7 +56,7 @@ function link(text, href, className) {
   }
   return el;
 }
-function button(text, handler, cls = 'example') {
+function button(text, handler, cls = 'quiet-action') {
   const el = node('button', text, cls);
   el.type = 'button';
   el.addEventListener('click', handler);
@@ -122,7 +122,7 @@ function addSaveButton(controls, feedback, identity, records) {
       btn.disabled = false;
     }
   });
-  const assign = button('填写归属', () => $('assignment').showModal(), 'quiet-action');
+  const assign = button('填写归属', () => $('assignment').showModal());
   controls.append(btn, assign);
 }
 

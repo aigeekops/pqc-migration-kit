@@ -27,7 +27,7 @@ const storageExamples = {
 
 function recordsGroup(group) {
   const list = element('div');
-  const more = element('button', '再显示 20 条', 'example');
+  const more = element('button', '再显示 20 条', 'quiet-action');
   more.type = 'button';
   let index = 0;
   function next(limit) {
@@ -132,10 +132,10 @@ async function run(slot, work, onError) {
   }
 }
 
-async function readJson(url, signal) {
+async function readJson(url, signal, cache = 'default') {
   let response;
   try {
-    response = await fetch(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error' });
+    response = await fetch(url, { signal, cache, credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error' });
   } catch {
     throw new Error('查询服务暂时无法连接，请检查网络后重试。');
   }
@@ -188,7 +188,7 @@ function queryWebsite(domain) {
   siteContext('正在检查 ' + domain + ' 的连接与证书…');
   return run('site', async signal => {
     const request = await websiteProbeRequest(domain, signal);
-    const report = await readJson(request, signal);
+    const report = await readJson(request, signal, 'no-cache');
     if (typeof report?.domain !== 'string' || report.domain.toLowerCase() !== domain ||
         !report.raw || typeof report.raw !== 'object' || Array.isArray(report.raw)) {
       throw new Error('探针未取得对应域名的报告。');
