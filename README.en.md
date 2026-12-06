@@ -1,6 +1,6 @@
 # Cryptography Upgrade Toolkit
 
-[简体中文](README.md) · English
+[简体中文](README.md) · English · [Open the online toolkit](https://aigeekops.github.io/pqc-migration-kit/?lang=en)
 
 Start with something you maintain, check the evidence, and give the person making the change an acceptance test. The website, offline command and GitHub Action share a versioned rule engine. A development board order illustrates how the connection, the site's identity, the order backup and the Bitcoin payment each depend on a different use of cryptography.
 
@@ -10,7 +10,7 @@ Start with something you maintain, check the evidence, and give the person makin
 python3 -B scripts/preview.py --port 8000
 ```
 
-Open the [local website](http://127.0.0.1:8000/?lang=en) or the [sample website report](http://127.0.0.1:8000/board-shop.example?lang=en). The static site runs in a current browser with native JavaScript modules. The samples work without API keys or a package install.
+Open the [local website](http://127.0.0.1:8000/?lang=en) or the [sample website report](https://aigeekops.github.io/pqc-migration-kit/board-shop.example?lang=en). The static site runs in a current browser with native JavaScript modules. The samples work without API keys or a package install.
 
 | Start with | Evidence you get | Where to make changes |
 | --- | --- | --- |
@@ -48,7 +48,7 @@ Saved projects use IndexedDB. Exports contain selected measurement fields, sourc
 
 ## Rules, releases and CI
 
-Four versioned rules and twelve replayable fixtures cover the four tools. Revision 1 describes earlier observations. Revision 2 adds asset binding and acceptance conditions. The [Standards page](http://127.0.0.1:8000/?lang=en#/standards) lists the sources behind each check, the latest comparison time and any differences or unavailable sources. The separate [changelog](http://127.0.0.1:8000/?lang=en#/updates) is available for the whole site or an individual check and explains how a revision affects older evidence. Once Pages is enabled, the daily standards workflow (03:17 UTC) compares upstream publications and registries with a reviewed snapshot. Maintainers review changes before updating rules. [Rules and releases](web/reports.mjs) · [Fixtures](web/cases.mjs) · [Reviewed snapshot](standards/reviewed.json) · [Contribution guide](CONTRIBUTING.en.md)
+Four versioned rules and twelve replayable fixtures cover the four tools. Revision 1 describes earlier observations. Revision 2 adds asset binding and acceptance conditions. The [Standards page](https://aigeekops.github.io/pqc-migration-kit/?lang=en#/standards) lists the sources behind each check, the latest comparison time and any differences or unavailable sources. The separate [changelog](https://aigeekops.github.io/pqc-migration-kit/?lang=en#/updates) is available for the whole site or an individual check and explains how a revision affects older evidence. The daily standards workflow is scheduled for 03:17 UTC and compares upstream publications and registries with a reviewed snapshot. Maintainers review changes before updating rules. [Rules and releases](web/reports.mjs) · [Fixtures](web/cases.mjs) · [Reviewed snapshot](standards/reviewed.json) · [Contribution guide](CONTRIBUTING.en.md)
 
 Use Node.js 24 to reassess an exported project offline.
 
@@ -58,7 +58,5 @@ node scripts/replay-report.mjs project.json --lang en --fail-on-regression
 ```
 
 The replay returns JSON. With regression checking enabled, exit code 1 means the latest two comparable, dated, non-sample observations went from verified to requiring action. Invalid input returns 2. In another repository, check out the report and invoke the composite action by a pinned commit SHA. Pass the report path, optional `language` (`en` or `zh`) and optional `fail-on-regression`. [GitHub Action](action.yml)
-
-To publish with GitHub Pages, select GitHub Actions as the Pages source. Set repository variable `TLS_PROBE_URL` under Settings → Secrets and variables → Actions → Variables to enable live website checks. A push to `main` runs the tests and deploys the verified site. [Pages workflow](.github/workflows/pages.yml)
 
 Released under the [Apache License 2.0](LICENSE).
