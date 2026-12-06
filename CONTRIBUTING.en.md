@@ -24,13 +24,7 @@ Open the same report with `?lang=en` and `?lang=zh`. Check keyboard focus, phone
 
 ## Review upstream changes
 
-The scheduled job runs daily at 03:17 UTC. It compares the RFC Editor index and published documents, IANA TLS groups, NIST PQC and FIPS history, and tracked Bitcoin BIP text. It also compares AWS KMS key-spec and key-usage enums, S3 encryption values, the Esplora API, Bitcoin proposal status, the public TLS baseline and CDN origin documentation. The dated outcome is published on the Standards page.
-
-```sh
-python3 scripts/check_standards.py --status-file web/standards-status.json
-```
-
-Exit code 0 means the snapshots match, 1 indicates upstream changes and 2 means one or more sources could not be checked completely. Review the primary documents, then run `python3 scripts/check_standards.py --accept` to prepare a proposed snapshot. Include the relevant clause, affected deployment, tests and release note in the same review. The scheduled comparison cannot change a live assessment by itself. [Reviewed snapshot](standards/reviewed.json)
+The scheduled job runs daily at 03:17 UTC. Follow the runbook for adoption criteria, monitor exit codes, candidate snapshots, rule revisions and release checks. [Standards maintenance guide (Chinese)](docs/standards-maintenance.md)
 
 ## Preview and publish
 

@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildSiteReport, sampleReport } from '../web/site-report.mjs';
 import { domainInUrl, reportDomain, reportUrl, sampleDomain } from '../web/site-route.mjs';
+import { upgradeActions, upgradeSources, websiteEntrances } from '../web/website-upgrade.mjs';
+import { translate } from '../web/i18n.mjs';
 
 const base = new URL('https://pages.example.com/project/');
 const row = (group, label) => group.find((r) => r.label === label);
@@ -70,16 +72,37 @@ test('observed legacy settings produce scoped changes before hybrid and certific
   const [legacy, hybrid, cert] = report.steps;
   assert.equal(legacy.state[0], '优先处理');
   assert.match(legacy.finding('en'), /TLSv1\.0.*static RSA/);
-  assert.match(legacy.first, /最低协议版本设为 TLS 1\.2/);
-  assert.match(legacy.first, /停用静态 RSA/);
+  assert.match(upgradeActions(legacy, 'other').join(' '), /最低 TLS 版本设为 1\.2.*停用静态 RSA/);
   assert.match(legacy.goal, /完成业务请求/);
   assert.equal(hybrid.guide, 'tlsClassical');
   assert.equal(cert.guide, 'certTraditional');
   const rsaOnly = withRaw({ minTlsVersion: 'inconclusive', acceptsRsaKeyExchange: 'accepted' });
-  assert.doesNotMatch(rsaOnly.steps[0].first, /最低协议版本/);
+  assert.doesNotMatch(upgradeActions(rsaOnly.steps[0], 'other').join(' '), /最低 TLS 版本/);
   const oldProtocolOnly = withRaw({ minTlsVersion: 'TLSv1.1' });
-  assert.doesNotMatch(oldProtocolOnly.steps[0].first, /静态 RSA/);
+  assert.doesNotMatch(upgradeActions(oldProtocolOnly.steps[0], 'other').join(' '), /静态 RSA/);
   assert.equal(buildSiteReport(sampleReport, true).steps.length, 2);
+});
+test('upgrade instructions match the chosen endpoint and observed settings in both languages', () => {
+  const report = withRaw({
+    keyExchangeGroup: 'X25519',
+    minTlsVersion: 'TLSv1.0',
+    acceptsRsaKeyExchange: 'accepted'
+  });
+  const [legacy, hybrid] = report.steps;
+  assert.match(upgradeActions(legacy, 'cloudflare').join(' '), /Minimum TLS Version.*TLS_RSA_WITH_/);
+  assert.match(upgradeActions(legacy, 'nginx').join(' '), /ssl_protocols.*:!kRSA.*nginx -t/);
+  assert.match(upgradeActions(hybrid, 'nginx').join(' '), /nginx -V.*ssl_ecdh_curve/);
+  const rsaOnly = withRaw({ minTlsVersion: 'inconclusive', acceptsRsaKeyExchange: 'accepted' }).steps[0];
+  assert.doesNotMatch(upgradeActions(rsaOnly, 'nginx').join(' '), /ssl_protocols/);
+  assert.match(upgradeSources(rsaOnly, 'cloudflare')[0][1], /cipher-suites/);
+  for (const [entrance, label] of websiteEntrances) {
+    const names = [
+      label,
+      ...report.steps.flatMap(step => upgradeActions(step, entrance)),
+      ...report.steps.flatMap(step => upgradeSources(step, entrance).map(([name]) => name))
+    ];
+    for (const name of names) assert.doesNotMatch(translate(name, 'en'), /\p{Script=Han}/u, name);
+  }
 });
 test('clean report links work at a root or a project prefix and contain only a hostname', () => {
   for (const prefix of [base, new URL('/', base)]) {

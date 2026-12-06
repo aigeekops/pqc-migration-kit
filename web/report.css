@@ -406,18 +406,18 @@ button:disabled {
   font-family: var(--mono);
   white-space: nowrap;
 }
-.next-steps ol {
+.next-steps > ol {
   margin: 0.9rem 0 0;
   padding-inline-start: 1.6rem;
 }
-.next-steps li {
+.next-steps > ol > li {
   margin-bottom: 0.7rem;
   padding: 0.75rem 0.9rem;
   border: 1px solid var(--line);
   border-inline-start-width: 4px;
   border-radius: 7px;
 }
-.next-steps li:last-child {
+.next-steps > ol > li:last-child {
   margin-bottom: 0;
 }
 .next-steps li[data-tone='error'] {
@@ -430,7 +430,7 @@ button:disabled {
 .next-steps li[data-tone='blue'] {
   border-inline-start-color: var(--info-ink);
 }
-.next-steps li::marker {
+.next-steps > ol > li::marker {
   color: var(--accent-strong);
   font: 650 1rem var(--mono);
 }
@@ -465,6 +465,26 @@ button:disabled {
 .migration-step-meta strong {
   color: var(--ink);
   margin-inline-end: 0.5rem;
+}
+.upgrade-entry {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.65rem;
+  margin-block: 0.7rem;
+  font-size: 0.9rem;
+}
+.upgrade-actions {
+  margin: 0.4rem 0;
+  padding-inline-start: 1.25rem;
+  color: var(--ink);
+  font-size: 0.92rem;
+}
+.upgrade-actions li + li {
+  margin-top: 0.35rem;
+}
+.upgrade-sources:empty {
+  display: none;
 }
 .rule-details a {
   margin: 0.5rem 1rem 0 0;

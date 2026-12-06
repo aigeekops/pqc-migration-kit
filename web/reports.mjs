@@ -40,6 +40,12 @@ const firstProjectRules = {
 // Append a release with only the rules it changes. Earlier entries remain replayable.
 export const releases = [
   {
+    version: '0.4.5',
+    date: '2026-12-06',
+    title: '按入口查看升级步骤',
+    note: '网站报告提供按入口执行的升级与验收步骤。采用标准页增加标准维护指南。'
+  },
+  {
     version: '0.4.4',
     date: '2026-12-06',
     title: 'macOS 复测命令兼容性',

@@ -18,13 +18,7 @@ python3 -B -m unittest discover -s test -p 'test_*.py'
 
 ## 审查上游变化
 
-每天 03:17 UTC，GitHub Actions 读取 RFC Editor 发布索引、IANA TLS 组登记表、NIST PQC 项目与 FIPS 发布记录，以及列入清单的 Bitcoin BIP 正文。工作流对比近期出现的相关 RFC 标题、已有 RFC 的更新或替代关系、IANA 条目、NIST 文档历史和勘误文件摘要。工作流摘要保留差异，公开标准页显示本次比对状态。比特币提案目录、Esplora 接口和 AWS S3 加密枚举也纳入比对。
-
-```sh
-python3 scripts/check_standards.py --status-file web/standards-status.json
-```
-
-退出码 0 表示与已审快照相同，1 表示上游有变化，2 表示来源无法完整核对。人工阅读原文后，运行 `python3 scripts/check_standards.py --accept` 准备候选快照，检查 [差异](standards/reviewed.json) 并连同测试提交 PR。上游的新名称或注册项只提供审查线索。检查程序保持线上判定规则只读。
+按维护指南核对采用条件、生成候选快照、修订规则并验收发布。指南包含监控退出码和可直接交给后续维护者的指令。 [采用标准与规则维护指南](docs/standards-maintenance.md)
 
 ## 本地演示和发布
 
