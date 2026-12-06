@@ -113,12 +113,26 @@ export function localCheck(report, domain) {
   };
   if (!domain || (!guide.startsWith('tls') && !guide.startsWith('cert'))) return null;
   try { if (normalizeDomain(domain) !== domain) return null; } catch { return null; }
-  const base = 'openssl s_client -connect ' + domain + ':443 -servername ' + domain + ' -verify_hostname ' + domain + ' -verify_return_error';
   const group = guide === 'tlsClassical' ? 'X25519MLKEM768' :
     Object.keys(catalog.hybridGroups).find(key => key.toLowerCase() === report.checkGroup?.toLowerCase());
-  const flags = guide.startsWith('cert') ? ' -showcerts' : (group ? ' -tls1_3 -groups ' + group : '') + ' -brief';
+  const flags = guide.startsWith('cert') ? '-showcerts' : (group ? '-tls1_3 -groups ' + group + ' ' : '') + '-brief';
+  const command = String.raw`(
+  for pqc_openssl in openssl /opt/homebrew/opt/openssl@3/bin/openssl /usr/local/opt/openssl@3/bin/openssl; do
+    if "$pqc_openssl" version 2>/dev/null | awk -F '[ .]+' '
+      $1 == "OpenSSL" && ($2 > 3 || ($2 == 3 && $3 >= 5)) { supported = 1 }
+      END { exit !supported }
+    '; then
+      exec "$pqc_openssl" s_client \
+        -connect ${domain}:443 -servername ${domain} \
+        -verify_hostname ${domain} -verify_return_error \
+        ${flags} </dev/null
+    fi
+  done
+  printf '%s\n' 'OpenSSL 3.5 or newer is required. Install it or put its bin directory on PATH.' >&2
+  exit 1
+)`;
   return { label: group ? '用目标混合组验证完整握手' : '从本机验证握手和证书',
-    command: base + flags + ' </dev/null', note: '适用于配置了可信 CA 的 OpenSSL 3.5+ 和 macOS / Linux shell。业务响应另用真实客户端验证。',
+    command, note: '将整段命令粘贴到 macOS 或 Linux 的终端，使用已安装的 OpenSSL 3.5+ 和可信 CA。业务响应另用真实客户端验证。',
     url: 'https://docs.openssl.org/3.5/man1/openssl-s_client/' };
 }
 

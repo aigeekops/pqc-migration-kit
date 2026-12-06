@@ -352,7 +352,7 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, retry }) 
   if (!model.sample) {
     tasks.append(el(
       'p',
-      '在装有 OpenSSL 3.5+ 和可信 CA 的 macOS / Linux 终端运行命令，仅读取握手或证书。换到测试入口时，先检查测试域名。',
+      '将整段命令粘贴到 macOS 或 Linux 终端。它会查找兼容的 OpenSSL 3.5+ 进行只读复测。换到测试入口时，先检查测试域名。',
       'report-hint'
     ));
   }

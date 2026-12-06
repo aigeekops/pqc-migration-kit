@@ -30,7 +30,12 @@ test('task commands retain the verified host or explicit placeholders and a date
   const observation = server('SecP384r1MLKEM1024');
   const check = localCheck(observation, 'payments.example.com');
   assert.match(check.command, /-groups SecP384r1MLKEM1024/);
-  assert.match(check.command, /-verify_hostname payments\.example\.com/);
+  assert.match(check.command, /-verify_hostname payments\.example\.com -verify_return_error/);
+  assert.match(check.command, /\/opt\/homebrew\/opt\/openssl@3\/bin\/openssl/);
+  assert.match(check.command, /OpenSSL 3\.5 or newer is required/);
+  const certificate = localCheck({ guide: 'certTrust' }, 'payments.example.com');
+  assert.match(certificate.command, /-verify_hostname payments\.example\.com -verify_return_error/);
+  assert.match(certificate.command, /-showcerts/);
   assert.equal(localCheck(observation, 'payments.example.com;echo bad'), null);
   const object = inspectStorage('{"ServerSideEncryption":"aws:kms","VersionId":"v1"}');
   assert.match(localCheck(object).command, /KEY_ID_FROM_HEAD_OBJECT/);
