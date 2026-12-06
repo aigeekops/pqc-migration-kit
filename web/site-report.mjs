@@ -4,7 +4,7 @@ import { copyControl, element as el } from './result-view.mjs';
 import { describeTls, describeSiteIdentity, formatTime } from './evidence.mjs';
 import { migrationTasks, localCheck } from './migration.mjs';
 import { sampleDomain } from './site-route.mjs';
-import { websiteEntrances, upgradeActions, upgradeSources } from './website-upgrade.mjs';
+import { websiteEntrances, upgradeActions, upgradeChange, upgradeSetup, upgradeSources } from './website-upgrade.mjs';
 import catalog from './standards.mjs';
 
 export const sampleReport = {
@@ -144,26 +144,41 @@ export function buildSiteReport(report, sample = false) {
       : identity.guide === 'certTraditional'
         ? '迁移网站身份认证，需要签发机构和目标客户端支持新证书。'
         : '证书签发签名属于证书本身，实际握手签名还需对应客户端记录。';
-  const guides = trustFailed ? [identity.guide, tls.guide] : [tls.guide, identity.guide];
-  const steps = guides.map((guide) => ({
-    ...migrationTasks[guide], guide, state: stepStates[guide] || ['待补证据', 'neutral']
-  }));
-  if (legacyProtocol || legacyRsa) {
-    steps.splice(trustFailed ? 1 : 0, 0, {
+  const describeStep = (guide, finding) => ({
+    ...migrationTasks[guide], guide, finding, state: stepStates[guide] || ['待补证据', 'neutral']
+  });
+  const tlsFinding = tlsTitle === '服务器选择了传统密钥交换' && group
+    ? message('本次握手选中传统密钥组 {0}', verbatim(group))
+    : tls.guide === 'tlsSelected' && group
+      ? message('本次握手选中 {0}', verbatim(group))
+      : tlsTitle;
+  const identityFinding = identity.guide === 'certTraditional'
+    ? message('网站证书使用传统公钥 {0}', verbatim(identity.facts.key))
+    : certTitle;
+  const tlsStep = describeStep(tls.guide, tlsFinding);
+  const certStep = describeStep(identity.guide, identityFinding);
+  const legacySteps = [];
+  if (legacyProtocol) {
+    legacySteps.push({
       guide: 'tlsLegacy',
       legacyProtocol,
-      legacyRsa,
-      title: '收紧入口的旧版 TLS 配置',
-      state: ['优先处理', legacyProtocol ? 'error' : 'warn'],
-      finding: (locale) => [
-        legacyProtocol && translate(message('最低观测版本 {0}', minimum), locale),
-        legacyRsa && translate('静态 RSA 探测套件被接受', locale)
-      ].filter(Boolean).join(' · '),
+      finding: message('入口仍接受 {0}', minimum === 'TLSv1.1' ? 'TLS 1.1' : 'TLS 1.0'),
+      state: ['优先处理', 'error'],
       owner: migrationTasks.tlsClassical.owner,
-      goal: '重新检查同一入口，确认已停用的参数未再被接受。受支持的客户端仍能完成业务请求。',
-      verify: '保留测试入口的新报告，以及受支持客户端的业务请求结果。'
+      goal: '最低实测版本为 TLS 1.2 或更高。'
     });
   }
+  if (legacyRsa) {
+    legacySteps.push({
+      guide: 'tlsLegacy',
+      legacyRsa,
+      finding: 'TLS 1.2 探测接受了静态 RSA 套件',
+      state: ['优先处理', 'warn'],
+      owner: migrationTasks.tlsClassical.owner,
+      goal: '复测显示静态 RSA 探测套件被拒绝。'
+    });
+  }
+  const steps = trustFailed ? [certStep, ...legacySteps, tlsStep] : [...legacySteps, tlsStep, certStep];
   return {
     domain: report.domain,
     ip: string(report.resolvedIp),
@@ -329,56 +344,60 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, retry }) 
   } else chain.append(el('p', '本次未取得证书链。'));
   chain.append(el('p', '证书探针向同一 IP 另建连接，信任校验使用探针的信任库。', 'report-hint'));
   const tasks = el('section', null, 'next-steps'),
-    list = el('ol'),
+    list = el('ul', null, 'migration-steps'),
     saveHost = el('div', null, 'save-observations');
   const choice = el('select'),
     label = el('label', null, 'upgrade-entry'),
-    field = el('span', null, 'select-field');
+    field = el('span', null, 'select-field'),
+    scope = el('p', null, 'report-hint');
   for (const [value, name] of websiteEntrances) choice.add(optionLabel(name, value));
   field.append(choice);
   label.append(el('strong', '网站 HTTPS 入口'), field);
+  const tlsChanges = model.steps.some((step) => step.guide === 'tlsClassical' || step.guide === 'tlsLegacy');
+  const showScope = () => {
+    const note = tlsChanges && upgradeSetup(choice.value).scope;
+    scope.hidden = !note;
+    if (note) writeText(scope, note);
+  };
+  choice.addEventListener('change', showScope);
+  showScope();
   const taskHead = el('div', null, 'section-head');
   taskHead.append(el('h3', '怎么升级'), copyControl('复制升级清单', () => [
     [model.domain, model.sample && translate('演示样例'), choice.selectedOptions[0].textContent, 'v' + catalog.version].filter(Boolean).join(' · '),
+    tlsChanges && translate(upgradeSetup(choice.value).prepare),
     ...model.steps.map((step, index) => [
-      (index + 1) + '. ' + translate(step.state[0]) + ' · ' + translate(step.title),
-      step.finding && translate(step.finding),
+      (index + 1) + '. ' + translate(step.finding) + ' · ' + translate(step.state[0]),
       translate('操作位置') + '  ' + translate(step.owner),
       ...upgradeActions(step, choice.value).map((action, i) => '   ' + (i + 1) + '. ' + translate(action)),
       translate('验收') + '  ' + translate(step.goal),
       translate(step.verify),
       ...upgradeSources(step, choice.value).map(([title, url]) => translate(title) + ' ' + url)
-    ].filter(Boolean).join('\n'))
-  ].join('\n\n')));
+    ].filter(Boolean).join('\n')),
+    tlsChanges && translate(upgradeSetup(choice.value).apply)
+  ].filter(Boolean).join('\n\n')));
   tasks.append(
     taskHead,
-    el('p', '先保存这次观测。维护者在测试入口修改配置，验收通过后再逐步上线。', 'migration-intro'),
+    el('p', '先在测试入口改。受支持的客户端跑通业务后再上线。', 'migration-intro'),
     saveHost,
-    label
+    label,
+    scope
   );
-  if (!model.sample) {
-    tasks.append(el(
-      'p',
-      '将整段命令粘贴到 macOS 或 Linux 终端。它会查找兼容的 OpenSSL 3.5+ 进行只读复测。换到测试入口时，先检查测试域名。',
-      'report-hint'
-    ));
-  }
   for (const step of model.steps) {
     const li = el('li');
     li.dataset.tone = step.state[1];
     const title = el('div', null, 'migration-step-title'),
       state = el('span', step.state[0], 'state'),
-      owner = el('p', null, 'migration-step-meta'),
+      change = el('p', null, 'migration-step-meta'),
+      action = el('span'),
       verify = el('p', null, 'migration-step-meta');
     state.dataset.tone = step.state[1];
-    title.append(el('h4', step.title), state);
-    owner.append(el('strong', '操作位置'), el('span', step.owner));
+    title.append(el('h4', step.finding), state);
+    change.append(el('strong', '处理'), action);
     verify.append(el('strong', '验收'), el('span', step.goal));
     li.append(title);
-    if (step.finding) li.append(el('p', step.finding, 'migration-step-meta'));
-    const actions = el('ol', null, 'upgrade-actions'), sources = el('div', null, 'stack-links upgrade-sources');
+    const sources = el('div', null, 'stack-links upgrade-sources');
     const showActions = () => {
-      actions.replaceChildren(...upgradeActions(step, choice.value).map((action) => el('li', action)));
+      writeText(action, upgradeChange(step, choice.value));
       sources.replaceChildren(...upgradeSources(step, choice.value).map(([text, url]) => {
         const source = el('a', text);
         source.href = url;
@@ -389,7 +408,7 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, retry }) 
     };
     showActions();
     choice.addEventListener('change', showActions);
-    li.append(owner, actions, verify, sources);
+    li.append(change, verify, sources);
     const controls = el('div', null, 'task-actions');
     const observation = step.guide === model.tls.guide ? model.tls
       : step.guide === model.identity.guide ? model.identity : null;
@@ -409,6 +428,9 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, retry }) 
     list.append(li);
   }
   tasks.append(list);
+  if (!model.sample) {
+    tasks.append(el('p', '复测命令需 OpenSSL 3.5+，可在 macOS 或 Linux 终端运行。', 'report-hint'));
+  }
   const end = el('div', null, 'report-end');
   const standards = el('a', '采用标准', 'quiet-action');
   standards.href = '#/standards/https';

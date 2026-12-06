@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildSiteReport, sampleReport } from '../web/site-report.mjs';
 import { domainInUrl, reportDomain, reportUrl, sampleDomain } from '../web/site-route.mjs';
-import { upgradeActions, upgradeSources, websiteEntrances } from '../web/website-upgrade.mjs';
+import { upgradeActions, upgradeChange, upgradeSetup, upgradeSources, websiteEntrances } from '../web/website-upgrade.mjs';
 import { translate } from '../web/i18n.mjs';
 
 const base = new URL('https://pages.example.com/project/');
@@ -47,7 +47,7 @@ test('failed trust is observed, actionable and ordered ahead of other issues', (
   assert.equal(row(report.certificates, '域名与信任链校验').tone, 'error');
   assert.match(report.headline, /^网站证书未通过/);
   assert.equal(report.steps[0].guide, 'certTrust');
-  assert.match(report.steps[1].title, /旧版/);
+  assert.equal(translate(report.steps[1].finding, 'zh'), '入口仍接受 TLS 1.0');
   assert.equal(report.error, 'CERT_HAS_EXPIRED');
 });
 test('missing certificate collection and inconclusive probes stay unmeasured', () => {
@@ -69,16 +69,21 @@ test('observed legacy settings produce scoped changes before hybrid and certific
     minTlsVersion: 'TLSv1.0',
     acceptsRsaKeyExchange: 'accepted'
   });
-  const [legacy, hybrid, cert] = report.steps;
+  const [legacy, rsa, hybrid, cert] = report.steps;
   assert.equal(legacy.state[0], '优先处理');
-  assert.match(legacy.finding('en'), /TLSv1\.0.*static RSA/);
-  assert.match(upgradeActions(legacy, 'other').join(' '), /最低 TLS 版本设为 1\.2.*停用静态 RSA/);
-  assert.match(legacy.goal, /完成业务请求/);
+  assert.equal(translate(legacy.finding, 'zh'), '入口仍接受 TLS 1.0');
+  assert.match(legacy.goal, /最低实测版本为 TLS 1\.2/);
+  assert.match(rsa.finding, /TLS 1\.2.*静态 RSA/);
+  assert.match(rsa.goal, /静态 RSA 探测套件被拒绝/);
+  assert.doesNotMatch(upgradeChange(legacy, 'other'), /静态 RSA/);
+  assert.doesNotMatch(upgradeChange(rsa, 'other'), /最低 TLS 版本/);
   assert.equal(hybrid.guide, 'tlsClassical');
+  assert.equal(translate(hybrid.finding, 'zh'), '本次握手选中传统密钥组 X25519');
   assert.equal(cert.guide, 'certTraditional');
   const rsaOnly = withRaw({ minTlsVersion: 'inconclusive', acceptsRsaKeyExchange: 'accepted' });
   assert.doesNotMatch(upgradeActions(rsaOnly.steps[0], 'other').join(' '), /最低 TLS 版本/);
   const oldProtocolOnly = withRaw({ minTlsVersion: 'TLSv1.1' });
+  assert.equal(translate(oldProtocolOnly.steps[0].finding, 'zh'), '入口仍接受 TLS 1.1');
   assert.doesNotMatch(upgradeActions(oldProtocolOnly.steps[0], 'other').join(' '), /静态 RSA/);
   assert.equal(buildSiteReport(sampleReport, true).steps.length, 2);
 });
@@ -88,9 +93,12 @@ test('upgrade instructions match the chosen endpoint and observed settings in bo
     minTlsVersion: 'TLSv1.0',
     acceptsRsaKeyExchange: 'accepted'
   });
-  const [legacy, hybrid] = report.steps;
-  assert.match(upgradeActions(legacy, 'cloudflare').join(' '), /Minimum TLS Version.*TLS_RSA_WITH_/);
-  assert.match(upgradeActions(legacy, 'nginx').join(' '), /ssl_protocols.*:!kRSA.*nginx -t/);
+  const [legacy, rsa, hybrid] = report.steps;
+  assert.match(upgradeChange(legacy, 'cloudflare'), /Minimum TLS Version/);
+  assert.match(upgradeChange(rsa, 'cloudflare'), /TLS_RSA_WITH_/);
+  assert.match(upgradeChange(legacy, 'nginx'), /ssl_protocols/);
+  assert.match(upgradeChange(rsa, 'nginx'), /:!kRSA/);
+  assert.match(upgradeSetup('nginx').apply, /nginx -t/);
   assert.match(upgradeActions(hybrid, 'nginx').join(' '), /nginx -V.*ssl_ecdh_curve/);
   const rsaOnly = withRaw({ minTlsVersion: 'inconclusive', acceptsRsaKeyExchange: 'accepted' }).steps[0];
   assert.doesNotMatch(upgradeActions(rsaOnly, 'nginx').join(' '), /ssl_protocols/);
@@ -98,10 +106,12 @@ test('upgrade instructions match the chosen endpoint and observed settings in bo
   for (const [entrance, label] of websiteEntrances) {
     const names = [
       label,
+      ...Object.values(upgradeSetup(entrance)).filter(Boolean),
+      ...report.steps.flatMap(step => [step.finding, step.goal, upgradeChange(step, entrance)]),
       ...report.steps.flatMap(step => upgradeActions(step, entrance)),
       ...report.steps.flatMap(step => upgradeSources(step, entrance).map(([name]) => name))
     ];
-    for (const name of names) assert.doesNotMatch(translate(name, 'en'), /\p{Script=Han}/u, name);
+    for (const name of names) assert.doesNotMatch(translate(name, 'en'), /\p{Script=Han}/u, String(name));
   }
 });
 test('clean report links work at a root or a project prefix and contain only a hostname', () => {

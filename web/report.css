@@ -406,33 +406,28 @@ button:disabled {
   font-family: var(--mono);
   white-space: nowrap;
 }
-.next-steps > ol {
+.migration-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
+  gap: 0.7rem;
   margin: 0.9rem 0 0;
-  padding-inline-start: 1.6rem;
+  padding: 0;
+  list-style: none;
 }
-.next-steps > ol > li {
-  margin-bottom: 0.7rem;
+.migration-steps > li {
   padding: 0.75rem 0.9rem;
   border: 1px solid var(--line);
   border-inline-start-width: 4px;
   border-radius: 7px;
 }
-.next-steps > ol > li:last-child {
-  margin-bottom: 0;
-}
 .next-steps li[data-tone='error'] {
   border-inline-start-color: var(--error-ink);
-  background: var(--error-bg);
 }
 .next-steps li[data-tone='warn'] {
   border-inline-start-color: var(--warn-ink);
 }
 .next-steps li[data-tone='blue'] {
   border-inline-start-color: var(--info-ink);
-}
-.next-steps > ol > li::marker {
-  color: var(--accent-strong);
-  font: 650 1rem var(--mono);
 }
 .next-steps h4 {
   margin: 0;
@@ -473,15 +468,6 @@ button:disabled {
   gap: 0.4rem 0.65rem;
   margin-block: 0.7rem;
   font-size: 0.9rem;
-}
-.upgrade-actions {
-  margin: 0.4rem 0;
-  padding-inline-start: 1.25rem;
-  color: var(--ink);
-  font-size: 0.92rem;
-}
-.upgrade-actions li + li {
-  margin-top: 0.35rem;
 }
 .upgrade-sources:empty {
   display: none;
