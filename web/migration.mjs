@@ -1,13 +1,20 @@
 import { translate } from './i18n.mjs';
 import catalog from './standards.mjs';
 import { normalizeDomain } from './evidence.mjs';
+import { nodeAddress } from './tls-observations.mjs';
 
 export const migrationTasks = {
   tlsClassical: {
-    title: '在测试入口启用混合密钥组', owner: '自管 HTTPS 网关、负载均衡器或反向代理',
+    title: '在测试入口启用混合密钥组', owner: '受测公网入口的 TLS 维护者',
     goal: '支持混合组的客户端以默认设置协商到目标组。受支持的客户端通过证书校验并完成业务请求。',
     first: '确认哪一层终止 TLS，再核对该层的软件版本或托管设置。在测试域名启用它支持的 TLS 1.3 标准混合组，例如 X25519MLKEM768。',
     verify: '用正式支持的客户端完成请求，记录选中的组、证书校验和响应。新旧客户端都通过后，再灰度到生产入口。'
+  },
+  tlsLegacy: {
+    title: '复核旧协议与静态 RSA', owner: '受测公网入口的 TLS 维护者',
+    goal: '同一节点有逐项复测结果和拒绝依据。',
+    first: '核对实际终止 TLS 的入口，保存修改前后的逐项结果。',
+    verify: '按 TLS 版本和静态 RSA 套件比较。断连或超时的项目仍需补测。'
   },
   tlsSelected: {
     title: '用浏览器或 SDK 复测连接', owner: '公网 TLS 入口与客户端集成测试',
@@ -184,7 +191,7 @@ export const migrationTasks = {
   }
 };
 
-export function localCheck(report, domain) {
+export function localCheck(report, domain, node) {
   const guide = report.guide;
   if (['bucket', 'objectOther', 'objectMissing'].includes(guide)) return {
     label: '读取对象元数据', command: "aws s3api head-object --bucket 'YOUR_BUCKET' --key 'OBJECT_KEY'",
@@ -196,6 +203,8 @@ export function localCheck(report, domain) {
   };
   if (!domain || (!guide.startsWith('tls') && !guide.startsWith('cert'))) return null;
   try { if (normalizeDomain(domain) !== domain) return null; } catch { return null; }
+  const ip = nodeAddress(node);
+  const address = ip?.includes(':') ? '[' + ip + ']' : ip || domain;
   const group = guide === 'tlsClassical' ? 'X25519MLKEM768' :
     Object.keys(catalog.hybridGroups).find(key => key.toLowerCase() === report.checkGroup?.toLowerCase());
   const flags = guide.startsWith('cert') ? '-showcerts' : (group ? '-tls1_3 -groups ' + group + ' ' : '') + '-brief';
@@ -206,7 +215,7 @@ export function localCheck(report, domain) {
       END { exit !supported }
     '; then
       exec "$pqc_openssl" s_client \
-        -connect ${domain}:443 -servername ${domain} \
+        -connect ${address}:443 -servername ${domain} \
         -verify_hostname ${domain} -verify_return_error \
         ${flags} </dev/null
     fi

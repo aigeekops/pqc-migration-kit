@@ -366,8 +366,19 @@ button:disabled {
 }
 .metric dd {
   margin: 0;
+  overflow-wrap: anywhere;
   text-align: right;
   font: 530 0.87rem/1.55 var(--mono);
+}
+.connection-checks .quiet-action {
+  margin-top: 0.65rem;
+}
+.connection-retest {
+  margin-top: 0.75rem;
+}
+.connection-retest summary {
+  color: var(--accent-strong);
+  cursor: pointer;
 }
 .metric [data-tone='good'] {
   color: var(--ok-ink);

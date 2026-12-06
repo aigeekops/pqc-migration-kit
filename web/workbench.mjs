@@ -7,6 +7,7 @@ import {
   rules,
   releases,
   labels,
+  factDisplay,
   makeRecord,
   evaluate,
   compareRecords,
@@ -88,7 +89,7 @@ function summaryText(result, facts) {
 function factsTable(facts) {
   const table = node('dl', null, 'fact-list');
   for (const [key, value] of Object.entries(facts)) {
-    table.append(node('dt', labels[key] || key), node('dd', valueText(value)));
+    table.append(node('dt', labels[key] || key), node('dd', valueText(factDisplay(key, value))));
   }
   return table;
 }
@@ -201,9 +202,9 @@ function comparePanel(before, after) {
           'p',
           (labels[key] || key) +
             '　' +
-            valueText(before.facts[key]) +
+            valueText(factDisplay(key, before.facts[key])) +
             ' → ' +
-            valueText(after.facts[key])
+            valueText(factDisplay(key, after.facts[key]))
         )
       );
   }

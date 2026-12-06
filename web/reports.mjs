@@ -2,6 +2,7 @@ import { translate } from './i18n.mjs';
 import catalog from './standards.mjs';
 import { migrationTasks } from './migration.mjs';
 import { bitcoinMigrationGuide } from './bitcoin.mjs';
+import { forcedHandshakeVerified, hasLegacyExposure, legacyLabels, staticRsaCipher } from './tls-observations.mjs';
 
 const firstProjectRules = {
   https: {
@@ -40,6 +41,17 @@ const firstProjectRules = {
 
 // Append a release with only the rules it changes. Earlier entries remain replayable.
 export const releases = [
+  {
+    version: '0.5.0', date: '2026-12-07',
+    title: '网站握手证据与旧协议复测',
+    note: '保留 EdgeOne 入口线索，分别展示公网选组、限定混合组握手和默认客户端请求。项目报告保存逐项兼容性证据。',
+    entries: {
+      https: { ...firstProjectRules.https, revision: 3,
+        change: '按连接来源判定密钥组，逐项记录旧协议与静态 RSA 的结果。',
+        impact: '旧探针记录缺少组名来源和逐项结果。可回看当时结论，当前判定需要新证据。'
+      }
+    }
+  },
   {
     version: '0.4.11',
     date: '2026-12-07',
@@ -165,6 +177,14 @@ export const labels = {
   kind: '材料类型',
   cipher: '加密套件',
   group: '密钥组',
+  groupSource: '组名来源',
+  edgeProvider: '公网边缘服务', edgeEvidence: '边缘服务线索来源',
+  reportedGroup: '探针报告的组名（连接来源待核对）',
+  certificateGroup: '证书连接的密钥组',
+  offeredGroup: '客户端唯一提供的密钥组',
+  minTlsVersion: '最低已观察到的版本',
+  tls10: 'TLS 1.0 探测', tls11: 'TLS 1.1 探测', tls12: 'TLS 1.2 探测', tls13: 'TLS 1.3 探测',
+  rsaStatus: 'TLS 1.2 静态 RSA', rsaCipher: '实测静态 RSA 套件',
   protocol: '协议',
   stage: '握手阶段',
   method: '测量方式',
@@ -193,11 +213,12 @@ export const labels = {
 };
 const fields = {
   https: {
-    endpoint: ['group', 'protocol', 'stage', 'method', 'cipher'],
-    client: ['group', 'protocol', 'stage', 'method', 'trusted', 'httpStatus', 'success']
+    endpoint: ['group', 'protocol', 'stage', 'method', 'cipher', 'groupSource', 'reportedGroup', 'minTlsVersion',
+      'tls10', 'tls11', 'tls12', 'tls13', 'rsaStatus', 'rsaCipher', 'edgeProvider', 'edgeEvidence'],
+    client: ['group', 'protocol', 'stage', 'method', 'trusted', 'httpStatus', 'success', 'offeredGroup']
   },
   identity: {
-    endpoint: ['leaf', 'key', 'signature', 'trusted'],
+    endpoint: ['leaf', 'key', 'signature', 'trusted', 'certificateGroup'],
     material: ['leaf', 'key', 'signature']
   },
   storage: { bucket: ['mode'], object: ['mode', 'reference'], kms: ['spec', 'usage', 'state'] },
@@ -218,6 +239,20 @@ const fields = {
   }
 };
 const flags = new Set(['trusted', 'success', 'leaf', 'selected', 'confirmed', 'visible']);
+const compatibilityFields = new Set(['tls10', 'tls11', 'tls12', 'tls13', 'rsaStatus']);
+
+export function factDisplay(key, value) {
+  if (value == null) return value;
+  if (compatibilityFields.has(key)) return legacyLabels[value] || '未测定';
+  if (key === 'edgeEvidence') return {
+    'http-server-tencentedgeone': 'HTTP Server · TencentEdgeOne', 'probe-provider': '探针服务商字段', 'host-suffix': '托管域名后缀'
+  }[value] || value;
+  if (key === 'groupSource') return {
+    'server-hello': '主连接 ServerHello', 'hello-retry-request': '主连接 HelloRetryRequest',
+    unattributed: '连接来源待核对'
+  }[value] || '连接来源待核对';
+  return value;
+}
 const counts = new Set([
   'httpStatus',
   'keys',
@@ -254,7 +289,11 @@ export function normalizeFacts(area, input) {
   for (const field of fields[area][input.kind]) {
     const v = input[field];
     if (v == null || v === '') continue;
-    if (flags.has(field)) {
+    if (compatibilityFields.has(field)) {
+      if (typeof v === 'string' && Object.hasOwn(legacyLabels, v)) result[field] = v;
+    } else if (field === 'groupSource') {
+      if (['server-hello', 'hello-retry-request', 'unattributed'].includes(v)) result[field] = v;
+    } else if (flags.has(field)) {
       if (typeof v === 'boolean') result[field] = v;
     } else if (counts.has(field)) {
       if (Number.isSafeInteger(v) && v >= 0 && (field !== 'httpStatus' || (v >= 100 && v < 600)))
@@ -330,7 +369,8 @@ export function validateRecord(item) {
     '报告条目或功能标识无效。'
   );
   ensure(item.rule === undefined || item.rule === rules[item.area].id, '规则标识和功能不匹配。');
-  ensure([1, 2].includes(item.revision), '这份报告使用了尚不支持的规则版本。');
+  ensure(Number.isInteger(item.revision) && item.revision >= 1 && item.revision <= rules[item.area].revision,
+    '这份报告使用了尚不支持的规则版本。');
   ensure(
     (item.subject === null || (typeof item.subject === 'string' && hash.test(item.subject))) &&
       (item.condition === null ||
@@ -360,6 +400,14 @@ export function validateRecord(item) {
       Object.entries(facts).every(([key, val]) => val === item.facts[key]),
     '报告包含未支持的证据字段或值。'
   );
+  if (item.area === 'https' && facts.kind === 'endpoint' && item.revision >= 3) {
+    ensure(facts.rsaStatus === 'accepted' ? staticRsaCipher(facts.rsaCipher) : !facts.rsaCipher,
+      '静态 RSA 的接受记录须保存实际返回的 RSA 套件。');
+    if (facts.group) ensure(facts.protocol === 'TLSv1.3' &&
+      ((facts.stage === 'ServerHello' && facts.groupSource === 'server-hello') ||
+       (facts.stage === 'HelloRetryRequest' && facts.groupSource === 'hello-retry-request')),
+      '主连接组名须与握手消息和来源一致。');
+  }
   const context = {};
   if (item.context !== undefined) {
     ensure(object(item.context), '测量条件字段无效。');
@@ -431,10 +479,12 @@ const initialHybridGroups = new Set(['secp256r1mlkem768', 'x25519mlkem768', 'sec
 const hybrid = (group) => typeof group === 'string' && initialHybridGroups.has(group.toLowerCase());
 
 export function evaluate(record, revision = rules[record.area].revision) {
-  ensure([1, 2].includes(revision), '规则版本不受支持。');
+  ensure(Number.isInteger(revision) && revision >= 1 && revision <= rules[record.area].revision, '规则版本不受支持。');
   const f = record.facts;
   switch (record.area) {
     case 'https': {
+      if (revision >= 3 && f.kind === 'endpoint' && hasLegacyExposure(f))
+        return decision('action', '观察到旧协议或静态 RSA 被接受', '在相同入口复测，逐项比较版本、拒绝原因和实际选中的 RSA 套件。');
       if (f.kind === 'client' && f.trusted === false)
         return decision(
           'action',
@@ -458,6 +508,13 @@ export function evaluate(record, revision = rules[record.area].revision) {
           '入口选用了传统 RSA 密钥传输',
           '盘点旧客户端，再在测试入口验证 TLS 1.3 与目标组。'
         );
+      if (revision >= 3 && f.kind === 'endpoint' && f.groupSource !== 'server-hello')
+        return decision('missing', '主连接选组的来源待核对', '获取同一连接的握手选组记录，并保留探针报告的原值。');
+      if (revision >= 3 && f.kind === 'client' && f.method === 'forced') {
+        if (forcedHandshakeVerified(f) && record.subject && record.context?.node && record.context?.client && record.observedAt)
+          return decision('observed', '限定混合组的握手已完成', '用默认配置的目标客户端验证实际请求。');
+        return decision('missing', '限定混合组的握手待核对', '记录唯一提供的混合组、最终组、节点和证书校验。');
+      }
       if (!['ServerHello', 'Finished'].includes(f.stage) || !f.group)
         return decision('missing', '最终选择待核对', '补握手阶段、协议和最终组名。');
       if (f.method === 'classical-fallback' || f.method === 'legacy-only-fallback')
@@ -701,7 +758,10 @@ export function compareRecords(a, b) {
 export function taskForRecord(record) {
   const f = record.facts;
   if (record.area === 'https') {
+    if (f.kind === 'endpoint' && hasLegacyExposure(f)) return migrationTasks.tlsLegacy;
     const code = evaluate(record).code;
+    if (f.kind === 'endpoint' && code === 'missing' && f.stage !== 'HelloRetryRequest' && f.groupSource !== 'server-hello')
+      return migrationTasks.tlsEvidence;
     return migrationTasks[
       f.stage === 'HelloRetryRequest'
         ? 'tlsRetry'
@@ -773,9 +833,10 @@ export function markdown(project, locale = 'zh') {
       old = evaluate(r, r.revision),
       now = evaluate(r),
       task = taskForRecord(r);
-    const facts = Object.entries(r.facts).map(
-      ([name, value]) => t(labels[name] || name) + ' ' + clean(value)
-    );
+    const facts = Object.entries(r.facts).map(([name, value]) => {
+      const display = factDisplay(name, value);
+      return t(labels[name] || name) + ' ' + clean(display === value ? value : t(display));
+    });
     lines.push(
       '## ' +
         t(rule.title) +

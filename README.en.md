@@ -19,12 +19,14 @@ An open-source toolkit for developers and operators upgrading the cryptography o
 2. **Make changes in staging.** The self-managed NGINX guide shows where to edit, the required versions and the configuration to change. Read and copy individual configuration snippets and retest commands, or copy the full migration checklist.
 3. **Retest the same asset.** For HTTPS, import a handshake and request from a supported browser or SDK, including the negotiated group, certificate verification and application response. The project report prioritizes earlier observations collected under matching conditions.
 
-A public HTTPS check measures the endpoint serving the submitted hostname. When the report identifies a CDN, it retains the visitor-facing TLS and certificate results and prompts you to retest your self-managed origin. For internal services, import a local client observation and inspect public certificates and keys in the browser.
+The public report identifies the hostname, IP, TCP port 443 and observation time. A group counts as selected only when the probe identifies the handshake that supplied it. Unattributed values stay visible separately. A TencentEdgeOne Server header identifies a possible edge service in the page and saved record. Confirm that you manage the TLS endpoint to open the NGINX guide.
+
+Import a local retest under **Hybrid key exchange checks**. A `forced` record supplies exactly one target in `offeredGroups`, the final group and certificate verification. A `default` application request also includes its HTTP status and expected result. Records for the same hostname and node collected at or after the public observation appear alongside it with their own timestamps. Internal endpoints can be assessed separately. See the [probe evidence contract](ARCHITECTURE.md#website-probe-evidence).
 
 ## Project reports and CI
 
 - **Keep and share evidence.** Save or delete local observations, compare retests and export JSON or Markdown. The domain link opens the latest available report. Print or save a PDF to retain a single observation.
-- **Reassess offline.** Use Node.js 24 to replay previously collected evidence. With regression checking enabled, CI fails when the latest two comparable real observations go from verified to requiring action. [GitHub Action](action.yml)
+- **Reassess offline.** Node.js 24 replays saved evidence. CI can fail when the latest two comparable real observations go from verified to requiring action or a previously refused legacy protocol or static RSA offer is accepted again. Resets, timeouts and unspecified rejection reasons stay inconclusive. [GitHub Action](action.yml)
 - **Track standards.** Rules retain a version, references and replayable fixtures. A scheduled workflow checks upstream sources, and maintainers review changes before updating assessments. [Standards](https://aigeekops.github.io/pqc-migration-kit/?lang=en#/standards) · [Changelog](https://aigeekops.github.io/pqc-migration-kit/?lang=en#/updates) · [Standards maintenance guide (Chinese)](docs/standards-maintenance.md)
 
 ```sh

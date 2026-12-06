@@ -1,5 +1,6 @@
 import { translate } from './i18n.mjs';
 import catalog from './standards.mjs';
+import { handshakeGroups, legacyEvidence, legacyLabels } from './tls-observations.mjs';
 
 const NOT_OBSERVED = '未取得';
 const HYBRID_GROUPS = new Set(Object.keys(catalog.hybridGroups).map(name => name.toLowerCase()));
@@ -8,10 +9,6 @@ const CLASSICAL_GROUP = /^(?:x25519|x448|secp\d+r1|p-\d+|ffdhe\d+|brainpoolp\d+r
 const timeFormat = new Intl.DateTimeFormat('zh-CN', {
   dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Asia/Shanghai'
 });
-
-const rsaTransport = {
-  accepted: '接受', rejected: '未接受本次探测的套件', inconclusive: '未测定'
-};
 
 export function normalizeDomain(input) {
   const value = input.trim();
@@ -40,20 +37,21 @@ export function formatTime(value) {
 
 function oldTls(version) {
   if (version === 'TLSv1' || version === 'TLSv1.0' || version === 'TLSv1.1') return '探针观察到入口接受 ' + version;
-  if (version === 'TLSv1.2' || version === 'TLSv1.3') return '探测中未见入口接受 TLS 1.0 或 1.1';
+  if (version === 'TLSv1.2' || version === 'TLSv1.3') return '旧版协议状态见逐项探测记录。';
   return '旧版协议探测无结论';
 }
 
 export function describeTls(report) {
   const raw = report.raw ?? {};
-  const group = typeof raw.keyExchangeGroup === 'string' ? raw.keyExchangeGroup.trim() : '';
+  const { group, reportedGroup, groupSource, stage: observedStage } = handshakeGroups(raw);
+  const legacy = legacyEvidence(raw);
   const normalized = group.toLowerCase().replaceAll('-', '');
   const protocol = raw.tlsVersion || NOT_OBSERVED;
   const retry = raw.helloRetryRequest === true;
   const selected = raw.helloRetryRequest === false && group;
   let state = ['证据不足', 'neutral'];
   let title = '密钥组尚待确认';
-  let stage = NOT_OBSERVED;
+  let stage = observedStage || NOT_OBSERVED;
   let guide = 'tlsEvidence';
   if (retry) {
     guide = 'tlsRetry';
@@ -77,20 +75,20 @@ export function describeTls(report) {
     title = '服务器选中 RSA 密钥传输';
     stage = 'ServerHello';
   }
-  const staticRsa = Object.hasOwn(rsaTransport, raw.acceptsRsaKeyExchange) ? rsaTransport[raw.acceptsRsaKeyExchange] : '未测定';
   const rows = [
     ['观察到的消息', stage], [retry ? '请求的密钥组' : '探针返回的密钥组', group || NOT_OBSERVED],
     ['协议版本', protocol], ['加密套件', raw.cipherSuite || NOT_OBSERVED],
-    ['最低版本探测', raw.minTlsVersion && raw.minTlsVersion !== 'inconclusive' ? raw.minTlsVersion : '未测定'],
-    ['TLS 1.2 静态 RSA 探测', staticRsa], ['完整握手', stage === NOT_OBSERVED ? '未取得完成记录' : '此密钥组探针采集到 Hello 阶段']
+    ['最低已观察到的版本', legacy.minTlsVersion || '未测定'],
+    ['TLS 1.2 静态 RSA 探测', legacyLabels[legacy.rsaStatus]], ['完整握手', stage === NOT_OBSERVED ? '未取得完成记录' : '此密钥组探针采集到 Hello 阶段']
   ];
+  if (reportedGroup) rows.push(['探针报告的组名（连接来源待核对）', reportedGroup]);
   if (raw.probeMethod === 'classical-fallback' || raw.probeMethod === 'legacy-only-fallback') {
     if (guide === 'tlsClassical') guide = 'tlsEvidence';
     rows.push(['测量方式', '回退探测，所示选择来自后续的传统参数请求']);
   }
   return {
-    facts: { kind: 'endpoint', group, cipher:raw.cipherSuite, protocol: raw.tlsVersion, stage: stage === NOT_OBSERVED ? null : stage, method: raw.probeMethod || null },
-    checkGroup: group, guide, state, title, detail: oldTls(raw.minTlsVersion), rows,
+    facts: { kind: 'endpoint', group, groupSource, reportedGroup, cipher:raw.cipherSuite, protocol: raw.tlsVersion, stage: observedStage, method: raw.probeMethod || null, ...legacy },
+    checkGroup: group, guide, state, title, detail: oldTls(legacy.minTlsVersion), rows,
     note: '结果对应探针所连的公网 TCP 443 入口。混合组的判定依据是服务端消息中的组标识。',
     link: ['TLS 混合密钥协商规范', 'https://www.rfc-editor.org/rfc/rfc10024.html']
   };
@@ -98,11 +96,12 @@ export function describeTls(report) {
 
 export function describeSiteIdentity(report) {
   const raw = report.raw ?? {};
+  const { certificateGroup } = handshakeGroups(raw);
   const chain = raw.certificatesAvailable === false || !Array.isArray(report.chain) ? [] :
     report.chain.filter(cert => cert && typeof cert.crypto === 'object' && cert.crypto !== null);
   const leaf = chain.find(cert => cert.role === 'leaf');
   if (!leaf) return {
-    facts: { kind: 'endpoint', leaf: false },
+    facts: { kind: 'endpoint', leaf: false, certificateGroup },
     guide: 'certMissing', state: ['证据不足', 'neutral'], title: '探针未取得网站叶证书',
     detail: '需要取得网站出示的证书才能判断信任状态。', rows: []
   };
@@ -119,7 +118,7 @@ export function describeSiteIdentity(report) {
     /^(?:ML-DSA|SLH-DSA)/i.test(key) ? '后量子证书公钥' : '证书公钥';
   const roleNames = new Map([['leaf', '叶证书'], ['intermediate', '中间证书'], ['root', '根或交叉签发证书']]);
   return {
-    facts: { kind: 'endpoint', leaf: true, key: leaf.crypto.publicKeyLabel, signature: leaf.crypto.signatureAlgorithm, trusted: raw.authorized },
+    facts: { kind: 'endpoint', leaf: true, key: leaf.crypto.publicKeyLabel, signature: leaf.crypto.signatureAlgorithm, trusted: raw.authorized, certificateGroup },
     guide: raw.authorized === false ? 'certTrust' : keyFamily === '传统证书公钥' ? 'certTraditional' : 'certCheck',
     state: raw.authorized === false ? ['探针信任校验未通过', 'error'] : [keyFamily, key === NOT_OBSERVED ? 'neutral' : 'blue'],
     title: '叶证书公钥 ' + key, detail: '签发算法为 ' + sig + '。探针信任校验' + trust + '。', rows,

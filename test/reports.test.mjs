@@ -140,6 +140,7 @@ test('the same hostname under different clients, nodes or modes is not a compara
         tlsVersion: 'TLSv1.3',
         helloRetryRequest: false,
         keyExchangeGroup: 'X25519MLKEM768',
+        keyExchangeGroupSource: 'server-hello',
         probeMethod: 'hybrid'
       }
     };

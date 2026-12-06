@@ -64,7 +64,7 @@ test('all published rules, tasks, story steps and example labels have English te
   for (const object of [stories, rules, releases, examples, migrationTasks]) check(object);
 });
 
-test('all twelve English handoffs and offline findings keep the same evidence and decision codes', async () => {
+test('English handoffs and offline findings keep the same evidence and decision codes', async () => {
   const project = emptyProject();
   for (const [area, fixtures] of Object.entries(examples)) {
     for (const [i, [, , facts]] of fixtures.entries()) {

@@ -7,7 +7,7 @@ import { algorithmFromOid } from '../web/public-key.mjs';
 import { localCheck, migrationText } from '../web/migration.mjs';
 
 const baseline = JSON.parse(readFileSync(new URL('../standards/reviewed.json', import.meta.url), 'utf8'));
-const server = name => describeTls({raw:{tlsVersion:'TLSv1.3', helloRetryRequest:false, keyExchangeGroup:name}});
+const server = name => describeTls({raw:{tlsVersion:'TLSv1.3', helloRetryRequest:false, keyExchangeGroupSource:'server-hello', keyExchangeGroup:name}});
 
 test('every promoted hybrid TLS group matches its reviewed IANA identifier and RFC', () => {
   for (const [name, id] of Object.entries(catalog.hybridGroups)) {

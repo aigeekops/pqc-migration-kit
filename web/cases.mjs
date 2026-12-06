@@ -17,9 +17,10 @@ export const examples = {
     [
       '只收到重试请求',
       'missing',
-      { kind: 'endpoint', protocol: 'TLSv1.3', group: 'X25519MLKEM768', stage: 'HelloRetryRequest' }
+      { kind: 'endpoint', protocol: 'TLSv1.3', group: 'X25519MLKEM768', groupSource: 'hello-retry-request', stage: 'HelloRetryRequest' }
     ],
-    ['缺少最终组名', 'missing', { kind: 'endpoint', protocol: 'TLSv1.3', stage: 'ServerHello' }]
+    ['缺少最终组名', 'missing', { kind: 'endpoint', protocol: 'TLSv1.3', stage: 'ServerHello', reportedGroup: 'X25519', groupSource: 'unattributed' }],
+    ['旧协议复测仍被接受', 'action', { kind: 'endpoint', protocol: 'TLSv1.3', stage: 'ServerHello', tls10: 'accepted', tls11: 'reset', rsaStatus: 'accepted', rsaCipher: 'TLS_RSA_WITH_AES_256_GCM_SHA384' }]
   ],
   identity: [
     [

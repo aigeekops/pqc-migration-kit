@@ -11,7 +11,7 @@ const id = 'f4184fc596403b9d638783cf57adfe4c75c605f6356fbc91338530e9831e9e16';
 const target = parseBitcoinTarget(id);
 const address = '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa';
 const change = '1BoatSLRHtKNngkdXEeobR76b53LETtpyT';
-const hello = { helloRetryRequest: false, keyExchangeGroup: 'X25519MLKEM768', tlsVersion: 'TLSv1.3', minTlsVersion: 'TLSv1.2' };
+const hello = { helloRetryRequest: false, keyExchangeGroupSource: 'server-hello', keyExchangeGroup: 'X25519MLKEM768', tlsVersion: 'TLSv1.3', minTlsVersion: 'TLSv1.2' };
 const leaf = { role: 'leaf', crypto: { publicKeyLabel: 'RSA-2048', signatureAlgorithm: 'SHA-256 with RSA' } };
 const block170 = { txid: id, status: { confirmed: true, block_height: 170 }, vin: [{}],
   vout: [{ scriptpubkey_type: 'p2pk', value: 1000000000 }, { scriptpubkey_type: 'p2pk', value: 4000000000 }] };

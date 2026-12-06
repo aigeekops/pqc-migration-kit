@@ -347,9 +347,10 @@
         ><textarea id="client-json" rows="5" maxlength="24000" required></textarea>
         <button type="submit" class="quiet-action">核对本机记录</button>
         <button type="button" class="quiet-action" id="client-template">填入演示格式</button>
+        <button type="button" class="quiet-action" id="forced-template">填入限定组示例</button>
       </form>
       <p class="field-note">
-        导入同一次业务请求的握手、证书校验和业务响应 JSON。OpenSSL 输出用于核对握手或证书。
+        限定组握手填 method=forced 和唯一提供的 offeredGroups。默认请求填 method=default、HTTP 状态和预期业务结果。真实记录使用实际节点、时间并移除 example 标记。
       </p>
     </dialog>
     <dialog id="assignment" class="tool-dialog" aria-labelledby="assignment-title">

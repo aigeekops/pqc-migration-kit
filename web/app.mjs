@@ -144,8 +144,11 @@ async function readJson(url, signal, cache = 'default') {
 }
 
 let activeDomain = null;
+let activeMeasurementKey, updateClientCheck;
+const siteClientRecords = new Map();
 function siteError(text) {
   activeDomain = null;
+  updateClientCheck = null;
   $('site-report').replaceChildren();
   $('client-result').replaceChildren();
   $('site-report').removeAttribute('aria-busy');
@@ -159,7 +162,11 @@ function showWebsite(report, sample) {
   ];
   if (sample) for (const item of items) Object.assign(item[2], {source:'fixture',sample:true});
   const host = $('site-report');
-  renderSiteReport(host, model, {
+  const measurementKey = JSON.stringify([model.domain, model.ip, report.scannedAt, sample]);
+  if (activeMeasurementKey !== measurementKey) siteClientRecords.clear();
+  activeMeasurementKey = measurementKey;
+  updateClientCheck = renderSiteReport(host, model, {
+    clientRecords: siteClientRecords,
     shareUrl: () => reportUrl(report.domain,undefined,language).href,
     checkOrigin: () => {
       const input = $('site-target');
@@ -177,6 +184,7 @@ function showWebsite(report, sample) {
   $('site-context').classList.add('sr-status');
 }
 function queryWebsite(domain) {
+  updateClientCheck = null;
   if ($('client-result').dataset.host !== domain) $('client-result').replaceChildren();
   activeDomain = domain;
   cancel('site');
@@ -427,6 +435,10 @@ $('key-file').addEventListener('change', async () => {
 });
 
 $('client-template').addEventListener('click',()=>{ $('client-json').value = JSON.stringify(clientExample,null,2); });
+$('forced-template').addEventListener('click', () => {
+  const { httpStatus, expectedResponse, ...handshake } = clientExample;
+  $('client-json').value = JSON.stringify({ ...handshake, method: 'forced', offeredGroups: [handshake.group], testCase: 'hybrid-handshake' }, null, 2);
+});
 $('client-form').addEventListener('submit',event=>{
   event.preventDefault();
   try {
@@ -434,8 +446,10 @@ $('client-form').addEventListener('submit',event=>{
     $('client-dialog-error').replaceChildren();
     $('client-dialog').close();
     const host = options.objectParts[0];
+    const attached = updateClientCheck?.({ facts, options });
     $('client-result').dataset.host = host;
     $('client-result').replaceChildren(element('h3','本机客户端记录 · ' + host));
+    if (updateClientCheck && !attached) $('client-result').append(element('p', '此记录单独展示。核对域名、节点、客户端、用例、时间及演示标记后，可与公网报告关联。'));
     requestAnimationFrame(() => $('client-result').scrollIntoView({block:'center'}));
     void capture($('client-result'),'https',facts,options);
   } catch(e){ message('client-dialog-error',e.message); }

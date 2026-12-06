@@ -9,13 +9,15 @@ const base = new URL('https://pages.example.com/project/');
 const row = (group, label) => group.find((r) => r.label === label);
 const instructions = (step, entrance) => upgradeStep(step, entrance);
 function withRaw(facts, chain = sampleReport.chain) {
-  return buildSiteReport({ ...sampleReport, raw: { ...sampleReport.raw, ...facts }, chain });
+  const raw = { ...sampleReport.raw, legacyProbes: undefined, ...facts };
+  if (raw.acceptsRsaKeyExchange === 'accepted') raw.rsaKeyExchangeCipher = 'TLS_RSA_WITH_AES_256_GCM_SHA384';
+  return buildSiteReport({ ...sampleReport, raw, chain });
 }
 
 test('one website observation describes transport and identity at their respective scopes', () => {
   const report = buildSiteReport(sampleReport, true);
   assert.match(report.headline, /混合密钥组.*传统公钥/);
-  assert.equal(report.transport.filter((r) => r.value).length, 6);
+  assert.equal(report.transport.filter((r) => r.value).length, 4);
   assert.equal(report.certificates.filter((r) => r.value).length, 4);
   assert.equal(report.chain.length, 2);
   assert.equal(report.chain[0].subject, sampleDomain);
@@ -24,7 +26,7 @@ test('one website observation describes transport and identity at their respecti
   assert.equal(report.sample, true);
 });
 test('a retry with a hybrid group cannot fill the selected group evidence row', () => {
-  const report = withRaw({ helloRetryRequest: true });
+  const report = withRaw({ helloRetryRequest: true, keyExchangeGroupSource: 'hello-retry-request' });
   assert.match(report.headline, /要求重试/);
   assert.equal(row(report.transport, '服务端选中的密钥组').value, null);
   assert.match(report.transportNote, /X25519MLKEM768/);
@@ -37,7 +39,7 @@ test('a traditional fallback and an incomplete handshake do not establish hybrid
   );
   const report = withRaw({ helloRetryRequest: undefined, keyExchangeGroup: 'X25519MLKEM768' });
   assert.equal(row(report.transport, '服务端选中的密钥组').value, null);
-  assert.match(report.headline, /证据不足/);
+  assert.match(report.headline, /密钥组待核对/);
 });
 test('failed trust is observed, actionable and ordered ahead of other issues', () => {
   const report = withRaw({
@@ -81,8 +83,9 @@ test('missing certificate collection and inconclusive probes stay unmeasured', (
   });
   assert.equal(report.chain.length, 0);
   assert.equal(report.certificates.filter((r) => r.value).length, 0);
-  assert.equal(row(report.transport, '探测到的最低版本').value, null);
-  assert.equal(row(report.transport, 'TLS 1.2 静态 RSA').value, null);
+  assert.equal(row(report.compatibility, '最低已观察到的版本').value, 'TLSv1.3');
+  assert.equal(row(report.compatibility, 'TLS 1.0').value, '未提供逐项证据');
+  assert.equal(row(report.compatibility, 'TLS 1.2 静态 RSA').value, '未测定');
   assert.match(report.headline, /尚未取得网站证书/);
   assert.deepEqual(report.steps[1].state, ['待补证据', 'neutral']);
 });
@@ -95,9 +98,9 @@ test('observed legacy settings produce scoped changes before hybrid and certific
   const [legacy, rsa, hybrid, cert] = report.steps;
   assert.equal(legacy.state[0], '优先处理');
   assert.equal(translate(legacy.finding, 'zh'), '入口仍接受 TLS 1.0');
-  assert.match(legacy.goal, /最低实测版本为 TLS 1\.2/);
+  assert.match(legacy.goal, /TLS 1\.0 和 1\.1 的拒绝依据/);
   assert.match(rsa.finding, /TLS 1\.2.*静态 RSA/);
-  assert.match(rsa.goal, /静态 RSA 探测套件被拒绝/);
+  assert.match(rsa.goal, /静态 RSA 套件的明确拒绝依据/);
   assert.doesNotMatch(instructions(legacy, 'other').actions[0], /静态 RSA/);
   assert.doesNotMatch(instructions(rsa, 'other').actions[0], /最低 TLS 版本/);
   assert.equal(hybrid.guide, 'tlsClassical');

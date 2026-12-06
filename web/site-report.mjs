@@ -6,6 +6,8 @@ import { migrationTasks, localCheck } from './migration.mjs';
 import { sampleDomain } from './site-route.mjs';
 import { websiteEntrances, upgradeSetup, upgradeSources, upgradeStep } from './website-upgrade.mjs';
 import catalog from './standards.mjs';
+import { defaultRequestVerified, forcedHandshakeVerified, legacyLabels } from './tls-observations.mjs';
+import { matchesSiteObservation } from './materials.mjs';
 
 export const sampleReport = {
   domain: sampleDomain,
@@ -14,10 +16,15 @@ export const sampleReport = {
   raw: {
     tlsVersion: 'TLSv1.3',
     keyExchangeGroup: 'X25519MLKEM768',
+    keyExchangeGroupSource: 'server-hello',
     helloRetryRequest: false,
     cipherSuite: 'TLS_AES_256_GCM_SHA384',
     minTlsVersion: 'TLSv1.2',
     acceptsRsaKeyExchange: 'rejected',
+    legacyProbes: {
+      tls10: { outcome: 'protocol_version' }, tls11: { outcome: 'protocol_version' },
+      tls12: { outcome: 'server-hello', version: 'TLSv1.2' }, staticRsa: { outcome: 'no_shared_cipher' }
+    },
     probeMethod: 'hybrid',
     certificatesAvailable: true,
     authorized: true
@@ -61,6 +68,7 @@ const cdnProviders = new Map([
   ['imperva', 'Imperva'],
   ['bunny', 'Bunny CDN'],
   ['cdn77', 'CDN77'],
+  ['tencent-edgeone', 'Tencent EdgeOne'], ['edgeone', 'Tencent EdgeOne'],
   ['gcore', 'Gcore']
 ]);
 const cdnHostSuffixes = [
@@ -77,8 +85,8 @@ const stepStates = {
 };
 let selectedEntrance;
 
-function field(label, value, tone = 'neutral') {
-  return { label, value: string(value), tone: value ? tone : 'missing' };
+function field(label, value, tone = 'neutral', localized = false) {
+  return { label, value: string(value), tone: value ? tone : 'missing', localized };
 }
 function transportSummary(tls) {
   if (tls.guide === 'tlsRetry') return '服务器要求重试，最终密钥组待确认';
@@ -87,6 +95,7 @@ function transportSummary(tls) {
   if (tls.guide === 'tlsClassical')
     return tls.state[0].includes('草案') ? '入口仍选择早期草案密钥组' : '服务器选择了传统密钥交换';
   if (/fallback/.test(tls.facts.method || '')) return '仅取得回退探测结果';
+  if (!tls.facts.group) return '公网主握手的密钥组待核对';
   return tls.facts.stage === 'ServerHello'
     ? '已取得服务端选择，算法待核对'
     : '连接的密钥组证据不足';
@@ -102,8 +111,10 @@ function certificateSummary(identity) {
 export function buildSiteReport(report, sample = false) {
   const raw = report.raw || {};
   const hostname = string(report.domain)?.toLowerCase() || '';
-  const cdnProvider = cdnProviders.get(string(report.provider?.id)?.toLowerCase()) ??
+  const knownProvider = cdnProviders.get(string(report.provider?.id)?.toLowerCase()) ??
     cdnHostSuffixes.find(([suffix]) => hostname.endsWith(suffix))?.[1] ?? null;
+  const edgeHint = !knownProvider && /^TencentEdgeOne(?:\/[\d.]+)?$/i.test(string(raw.serverHeader) || '');
+  const cdnProvider = knownProvider || (edgeHint ? 'Tencent EdgeOne' : null);
   const tls = describeTls(report),
     identity = describeSiteIdentity(report);
   const chain =
@@ -112,22 +123,27 @@ export function buildSiteReport(report, sample = false) {
       : report.chain.filter((cert) => cert && cert.crypto && typeof cert.crypto === 'object');
   const leaf = chain.find((cert) => cert.role === 'leaf');
   const group = tls.facts.stage === 'ServerHello' ? tls.facts.group : null;
-  const minimum = /^TLSv1(?:\.[0-3])?$/.test(raw.minTlsVersion) ? raw.minTlsVersion : null;
-  const legacyProtocol = /^TLSv1(?:\.[01])?$/.test(minimum);
-  const legacyRsa = raw.acceptsRsaKeyExchange === 'accepted';
-  const rsa = { accepted: '探测套件被接受', rejected: '探测套件被拒绝' };
+  const facts = tls.facts, minimum = facts.minTlsVersion;
+  if (cdnProvider) {
+    facts.edgeProvider = cdnProvider;
+    facts.edgeEvidence = edgeHint ? 'http-server-tencentedgeone' :
+      cdnProviders.has(string(report.provider?.id)?.toLowerCase()) ? 'probe-provider' : 'host-suffix';
+  }
+  const legacyProtocol = facts.tls10 === 'accepted' || facts.tls11 === 'accepted';
+  const legacyRsa = facts.rsaStatus === 'accepted';
   const transport = [
     field('协议版本', tls.facts.protocol),
     field('握手消息', tls.facts.stage),
     field('服务端选中的密钥组', group, tls.state[1]),
-    field('加密套件', tls.facts.cipher),
-    field('探测到的最低版本', minimum, legacyProtocol ? 'warn' : 'neutral'),
-    field(
-      'TLS 1.2 静态 RSA',
-      Object.hasOwn(rsa, raw.acceptsRsaKeyExchange) ? rsa[raw.acceptsRsaKeyExchange] : null,
-      legacyRsa ? 'warn' : 'neutral'
-    )
+    field('加密套件', tls.facts.cipher)
   ];
+  if (facts.reportedGroup) transport.push(field('探针报告的组名（连接来源待核对）', facts.reportedGroup));
+  const compatibility = [field('最低已观察到的版本', minimum, legacyProtocol ? 'warn' : 'neutral')];
+  for (const [key, name] of [['tls10', 'TLS 1.0'], ['tls11', 'TLS 1.1'], ['tls12', 'TLS 1.2'], ['tls13', 'TLS 1.3'], ['rsaStatus', 'TLS 1.2 静态 RSA']]) {
+    const status = facts[key], warning = ['tls10', 'tls11', 'rsaStatus'].includes(key) && status === 'accepted';
+    compatibility.push(field(name, legacyLabels[status], warning ? 'warn' : 'neutral', true));
+  }
+  if (facts.rsaCipher) compatibility.push(field('实测静态 RSA 套件', facts.rsaCipher));
   const certificates = [
     field('网站证书公钥', identity.facts.key),
     field('证书签发签名', identity.facts.signature),
@@ -138,10 +154,11 @@ export function buildSiteReport(report, sample = false) {
           ? '通过'
           : '未通过'
         : null,
-      identity.facts.trusted ? 'good' : 'error'
+      identity.facts.trusted ? 'good' : 'error', true
     ),
     field('网站证书到期日（UTC）', shortDate(leaf?.validTo))
   ];
+  if (identity.facts.certificateGroup) certificates.push(field('证书连接的密钥组', identity.facts.certificateGroup));
   const certTitle = certificateSummary(identity),
     tlsTitle = transportSummary(tls);
   const trustFailed = identity.facts.trusted === false;
@@ -151,12 +168,13 @@ export function buildSiteReport(report, sample = false) {
         (tls.facts.group ? ' ' + tls.facts.group + ' 的' : '') +
         '密钥材料，需补重试后的握手。'
       : tls.guide === 'tlsSelected'
-        ? '支持该组的客户端可用后量子算法保护会话密钥。'
+        ? '主连接已返回组名。完整握手和业务结果见上方复测。'
         : tls.guide === 'tlsClassical'
           ? '此次选择仍依赖传统算法。优先核对入口配置及需要兼容的客户端。'
           : /fallback/.test(tls.facts.method || '')
             ? '所示结果来自后续回退请求，原请求的混合组选用情况仍待核对。'
-            : '补充同一入口的客户端记录，才能确认所用的密钥交换。';
+            : facts.reportedGroup ? '接口给出了组名，所属连接待确认。需要同一次握手的选组记录。' :
+              '补充同一入口的客户端记录，才能确认所用的密钥交换。';
   const certificateNote = trustFailed
     ? '探针校验失败。先核对域名、有效期与中间证书。'
     : !leaf
@@ -185,7 +203,7 @@ export function buildSiteReport(report, sample = false) {
       finding: message('入口仍接受 {0}', minimum === 'TLSv1.1' ? 'TLS 1.1' : 'TLS 1.0'),
       state: ['优先处理', 'error'],
       owner: migrationTasks.tlsClassical.owner,
-      goal: '最低实测版本为 TLS 1.2 或更高。'
+      goal: '逐项复核 TLS 1.0 和 1.1 的拒绝依据，并验证受支持的版本。'
     });
   }
   if (legacyRsa) {
@@ -195,7 +213,7 @@ export function buildSiteReport(report, sample = false) {
       finding: 'TLS 1.2 探测接受了静态 RSA 套件',
       state: ['优先处理', 'warn'],
       owner: migrationTasks.tlsClassical.owner,
-      goal: '复测显示静态 RSA 探测套件被拒绝。'
+      goal: '保留静态 RSA 套件的明确拒绝依据，并验证受支持的套件。'
     });
   }
   const steps = trustFailed ? [certStep, ...legacySteps, tlsStep] : [...legacySteps, tlsStep, certStep];
@@ -203,13 +221,15 @@ export function buildSiteReport(report, sample = false) {
     domain: report.domain,
     ip: string(report.resolvedIp),
     measured: formatTime(report.scannedAt),
+    observedAt: report.scannedAt,
     sample,
-    cdnProvider,
+    cdnProvider, edgeHint,
     headlineParts: trustFailed ? [certTitle, tlsTitle] : [tlsTitle, certTitle],
     headline: (trustFailed ? [certTitle, tlsTitle] : [tlsTitle, certTitle]).join('，'),
     tls,
     identity,
     transport,
+    compatibility,
     certificates,
     transportNote,
     certificateNote,
@@ -224,24 +244,22 @@ export function buildSiteReport(report, sample = false) {
       from: shortDate(cert.validFrom),
       to: shortDate(cert.validTo)
     })),
-    steps: cdnProvider ? [] : steps
+    steps: knownProvider ? [] : steps
   };
 }
 
-function evidenceSection(title, note, rows) {
+function evidenceSection(title, note, rows, showCount = true) {
   const box = el('section', null, 'metric');
   const count = rows.filter((row) => row.value !== null).length;
   const heading = el('div', null, 'metric-head');
-  heading.append(
-    el('h3', title),
-    el('span', message('已采集字段 {0} / {1}', count, rows.length), 'metric-count')
-  );
+  heading.append(el('h3', title));
+  if (showCount) heading.append(el('span', message('已采集字段 {0} / {1}', count, rows.length), 'metric-count'));
   const dl = el('dl');
   for (const row of rows) {
     const pair = el('div'),
       value = el(
         'dd',
-        row.value && !['域名与信任链校验', 'TLS 1.2 静态 RSA'].includes(row.label)
+        row.value && !row.localized
           ? verbatim(row.value)
           : row.value || '未取得'
       );
@@ -285,7 +303,7 @@ function retestActions(retry, clientLabel = '导入复测记录', retryLabel = '
   return actions;
 }
 
-function renderOriginCheck(saveHost, checkOrigin, retry) {
+function renderOriginCheck(model, saveHost, checkOrigin, retry, confirmManaged) {
   const section = el('section', null, 'next-steps origin-check');
   const actions = retestActions(retry, '导入源站复测记录', '重新检查公网入口');
   const check = el('button', '检查源站测试域名', 'quiet-action');
@@ -293,23 +311,87 @@ function renderOriginCheck(saveHost, checkOrigin, retry) {
   check.onclick = checkOrigin;
   actions.prepend(check);
   section.append(
-    el('h3', '单独检查自管源站'),
-    el('p', '上方是公网 CDN 的 TLS 和证书结果。项目有自管源站时，可单独复测。'),
+    el('h3', model.cdnProvider ? '单独检查自管源站' : '确认公网入口的维护方'),
+    el('p', model.edgeHint ? 'HTTP Server 标头为 TencentEdgeOne，提示此入口可能由腾讯云边缘节点终止 TLS。源站软件仍待确认。' :
+      model.cdnProvider ? '上方是公网 CDN 的 TLS 和证书结果。项目有自管源站时，可单独复测。' :
+      '公网观测未确定 TLS 由谁终止。确认自己维护这个入口后，可查看对应的配置步骤。'),
     actionLine('公网源站', '使用能直连源站的测试域名检查。'),
     actionLine('内网源站', '在可访问源站的环境采集客户端记录，再导入工具。'),
     actionLine('验收', '核对源站的 TLS 版本、最终密钥组、证书校验和业务响应。'),
     actions,
     saveHost
   );
+  if (confirmManaged) {
+    const confirm = el('button', '确认此入口由我自管', 'quiet-action');
+    confirm.type = 'button';
+    confirm.onclick = confirmManaged;
+    actions.append(confirm);
+  }
   return section;
 }
 
-function renderUpgrade(model, saveHost, retry) {
+function renderConnectionChecks(model, records, handshakeCheck) {
+  const section = el('section', null, 'metric connection-checks');
+  section.append(el('h3', '混合密钥组验证'));
+  const dl = el('dl'), slots = {};
+  const line = (label, value) => {
+    const pair = el('div'), result = el('dd', value);
+    pair.append(el('dt', label), result);
+    dl.append(pair);
+    return result;
+  };
+  const facts = model.tls.facts;
+  const observed = facts.stage === 'HelloRetryRequest' ? model.transportNote :
+    facts.group ? message('{0} · {1}', verbatim(facts.group), /fallback/.test(facts.method || '') ? '回退探测' : '主连接 ServerHello') :
+    facts.reportedGroup ? message('待核对（接口报告 {0}，未标明连接来源）', verbatim(facts.reportedGroup)) : '待补主连接选组证据';
+  line('公网探针本次选组', observed);
+  slots.forced = line('只提供目标混合组的完整握手', '待导入限定组握手记录');
+  slots.default = line('默认客户端的实际请求', '待导入默认客户端请求记录');
+  const update = measurement => {
+    if (!matchesSiteObservation(model, measurement)) return false;
+    const { facts: f, options } = measurement, previous = records.get(f.method);
+    if (previous && Date.parse(previous.options.observedAt) > Date.parse(options.observedAt)) return false;
+    records.set(f.method, measurement);
+    const verified = f.method === 'forced' ? forcedHandshakeVerified(f) : defaultRequestVerified(f);
+    const result = verified ? (f.method === 'forced' ? '完整握手已核对' : '业务请求已核对') :
+      f.trusted === false || (f.method === 'default' && (f.success === false || f.httpStatus >= 400)) ? '复测未通过' : '复测证据不足';
+    const slot = slots[f.method];
+    slot.dataset.tone = verified ? 'good' : 'warn';
+    writeText(slot, message('{0} · {1} · {2} · {3}', result, verbatim(f.group || '—'), verbatim(options.context.client), formatTime(options.observedAt)));
+    return true;
+  };
+  section.append(dl, el('p', '后两项使用同域名、同节点的本机记录。每项显示自己的采集时间。', 'report-hint'));
+  const importButton = el('button', '导入本机复测记录', 'quiet-action');
+  importButton.type = 'button';
+  importButton.dataset.panel = 'client-dialog';
+  section.append(importButton);
+  if (handshakeCheck && !model.sample) {
+    const detail = el('details', null, 'connection-retest');
+    detail.append(el('summary', '查看本机限定组复测命令'), commandBlock(handshakeCheck));
+    section.append(detail);
+  }
+  for (const record of records.values()) update(record);
+  return { section, update };
+}
+
+function siteRetestCommands(model) {
+  const domain = model.sample ? 'staging.example.org' : model.domain;
+  const ip = model.sample ? null : model.ip;
+  const target = Object.keys(catalog.hybridGroups).find(name => name.toLowerCase() === model.tls.checkGroup?.toLowerCase()) || 'X25519MLKEM768';
+  return [localCheck({ ...model.tls, checkGroup: target }, domain, ip), localCheck(model.identity, domain, ip)]
+    .map((check, index) => check && {
+      ...check, label: index ? '证书链与域名校验' : '限定目标混合组的握手复测',
+      note: index ? '确认输出 Verify return code: 0 (ok)，再用目标客户端复测。' :
+        '核对 TLS 协议和协商组，再用默认配置的浏览器或 SDK 验证业务。'
+    }).filter(Boolean);
+}
+
+function renderUpgrade(model, saveHost, retry, checks) {
   const section = el('section', null, 'next-steps'), head = el('div', null, 'section-head');
   const choice = el('select'), label = el('label', null, 'upgrade-entry'), field = el('span', null, 'select-field');
   const content = el('div');
   for (const [value, name] of websiteEntrances) choice.add(optionLabel(name, value));
-  if (selectedEntrance && selectedEntrance.domain === model.domain) choice.value = selectedEntrance.value;
+  if (selectedEntrance?.domain === model.domain && selectedEntrance.ip === model.ip) choice.value = selectedEntrance.value;
   field.append(choice);
   label.append(el('strong', '自管 HTTPS 入口'), field);
 
@@ -319,14 +401,6 @@ function renderUpgrade(model, saveHost, retry) {
     ...step, ...upgradeStep(step, choice.value), sources: upgradeSources(step, choice.value)
   }));
   const retestDomain = model.sample ? 'staging.example.org' : model.domain;
-  const checks = [model.tls, model.identity].map((observation, index) => {
-    const check = localCheck(observation, retestDomain);
-    return check && {
-      ...check, label: index ? '证书链与域名校验' : 'TLS 握手复测',
-      note: index ? '确认输出 Verify return code: 0 (ok)，再用目标客户端复测。' :
-        '核对 TLS 协议和协商组，再用默认配置的浏览器或 SDK 验证业务。'
-    };
-  }).filter(Boolean);
   const sampleNote = model.sample && message('示例命令使用 {0}。打开你的测试域名报告即可生成对应命令。', retestDomain);
   const boundaryNote = '公网报告测的是访客连接的入口。经过 CDN 时，请单独核对自管源站。';
   const terminalNote = '本机只有 LibreSSL 时，先安装 OpenSSL 3.5+。Mac 可用 Homebrew 安装 openssl@3。';
@@ -412,7 +486,7 @@ function renderUpgrade(model, saveHost, retry) {
     content.replaceChildren(before, list, after);
   };
   choice.addEventListener('change', () => {
-    selectedEntrance = { domain: model.domain, value: choice.value };
+    selectedEntrance = { domain: model.domain, ip: model.ip, value: choice.value };
     draw();
   });
   draw();
@@ -420,14 +494,14 @@ function renderUpgrade(model, saveHost, retry) {
   return section;
 }
 
-export function renderSiteReport(host, model, { shareUrl, saveRecords, checkOrigin, retry }) {
+export function renderSiteReport(host, model, { shareUrl, saveRecords, checkOrigin, retry, clientRecords = new Map() }) {
   const header = el('header', null, 'report-head');
   const meta = el('div', null, 'report-meta');
   meta.append(
     el('span', model.sample ? '演示数据' : '公网探针', 'source-badge'),
     el('strong', model.domain)
   );
-  if (model.cdnProvider) meta.append(el('span', message('CDN 入口 · {0}', model.cdnProvider), 'source-badge'));
+  if (model.cdnProvider) meta.append(el('span', message(model.edgeHint ? '疑似 CDN 入口 · {0}' : 'CDN 入口 · {0}', model.cdnProvider), 'source-badge'));
   const detail = (locale) =>
     [
       model.ip,
@@ -537,10 +611,21 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, checkOrig
   const standards = el('a', '采用标准', 'quiet-action');
   standards.href = '#/standards/https';
   end.append(standards);
-  if (model.cdnProvider) {
-    host.replaceChildren(header, columns, renderOriginCheck(saveHost, checkOrigin, retry), chain, end);
-  } else {
-    host.replaceChildren(header, renderUpgrade(model, saveHost, retry), columns, chain, end);
-  }
+  const commands = siteRetestCommands(model);
+  const checks = renderConnectionChecks(model, clientRecords, commands[0]);
+  const compatibility = evidenceSection('协议兼容性', '逐项记录接受和明确拒绝。连接重置、提前关闭或原因不明时仍需复测。', model.compatibility, false);
+  const verification = el('div', null, 'metric-grid');
+  verification.append(checks.section, compatibility);
+  let setup;
+  const managed = () => renderUpgrade(model, saveHost, retry, commands);
+  const confirm = () => {
+    selectedEntrance = { domain: model.domain, ip: model.ip, value: 'nginx' };
+    setup.replaceWith(managed());
+  };
+  const confirmed = selectedEntrance?.domain === model.domain && selectedEntrance.ip === model.ip;
+  if (model.sample || (confirmed && model.steps.length)) setup = managed();
+  else setup = renderOriginCheck(model, saveHost, checkOrigin, retry, model.steps.length ? confirm : null);
+  host.replaceChildren(header, verification, columns, setup, chain, end);
   saveRecords(saveHost);
+  return checks.update;
 }

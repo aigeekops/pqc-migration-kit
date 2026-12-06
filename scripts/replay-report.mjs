@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { translate } from '../web/i18n.mjs';
 import catalog from '../web/standards.mjs';
 import { readProject, evaluate, compareRecords, rules } from '../web/reports.mjs';
+import { compatibilityRegressions } from '../web/tls-observations.mjs';
 
 export function replay(project, locale = 'zh') {
   const finding = (result) => ({
@@ -56,10 +57,10 @@ export function replay(project, locale = 'zh') {
       after: last.id,
       fields: result.changes,
       label: translate(result.label, locale),
-      regression:
-        result.changes.length > 0 &&
-        evaluate(first).code === 'verified' &&
-        evaluate(last).code === 'action'
+      regression: result.changes.length > 0 && (
+        (evaluate(first).code === 'verified' && evaluate(last).code === 'action') ||
+        (last.area === 'https' && compatibilityRegressions(first.facts, last.facts).length > 0)
+      )
     });
   }
   return {

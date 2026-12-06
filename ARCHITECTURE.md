@@ -57,6 +57,21 @@ flowchart LR
 
 混合组以 IETF 规范为依据，具体入口的结论以该入口的采集记录为依据。 [RFC 10024](https://www.rfc-editor.org/rfc/rfc10024.html) · [TLS 1.3 握手](https://www.rfc-editor.org/rfc/rfc9846.html#section-4.1.4)
 
+<a id="website-probe-evidence"></a>
+
+## 网站探针的证据字段
+
+公开 v1 接口的 `raw.keyExchangeGroup` 与 `raw.keyExchangeHex` 可能由证书连接回填。页面把此类值记为「连接来源待核对」。自建探针可用以下字段标明已有记录的来源。
+
+| 字段 | 含义 |
+| --- | --- |
+| `raw.keyExchangeGroupSource` | `server-hello` 或 `hello-retry-request` 表示从该条 TLS 1.3 消息读取，须与 `raw.helloRetryRequest` 一致。`certificate-connection` 把组名归入证书连接。 |
+| `raw.certificateConnectionGroup` | 单独证书连接实际返回的组名，保留完整算法名称。 |
+| `raw.legacyProbes` | 按 `tls10`、`tls11`、`tls12`、`tls13`、`staticRsa` 提供各项观测。`outcome: "server-hello"` 同时提供 `version`，静态 RSA 还须提供实际返回的 `cipher`。 |
+| `outcome` | `protocol_version` 表示明确的协议版本告警。静态 RSA 的 `no_shared_cipher` 需要服务端确认。`reset`、`closed`、`timeout` 和 `handshake_failure` 保留为未测定。 |
+
+仅有汇总字段时，可以保存明确观察到的版本，以及同时有接受状态和实际 RSA 套件的结果。每个缺少依据的项目单独保留。HTTPS 规则 r3 可读取 r1 和 r2 项目，历史结论仍用保存时的规则复评。[上游探针](https://github.com/rauchg/ismywebsitepostquantum/blob/4f6aa89ef5e8c3a7e74ba46c117e6f8cd477cfaa/src/lib/tls-probe.ts#L1345-L1378) · [TLS 1.3 握手消息](https://www.rfc-editor.org/rfc/rfc9846.html#section-4.3.8)
+
 ## 标准如何持续更新
 
 启用 GitHub Pages 后，仓库工作流每天检查 NIST、RFC Editor、IANA 和 Bitcoin BIPs。新比对状态随站点自动刷新。发现变化时，采用标准页显示差异；维护者核对适用条款、回放样例后，发布对应规则和变更记录。PR 通过审查合入 `main` 后，由测试与 Pages 发布工作流上线。安全公告也可直接进入同一审查流程。 [现有维护流程](CONTRIBUTING.md)

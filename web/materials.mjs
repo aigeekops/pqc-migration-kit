@@ -1,4 +1,5 @@
 import { validTime } from './reports.mjs';
+import { nodeAddress } from './tls-observations.mjs';
 
 const text = (value) => (typeof value === 'string' ? value.trim() : '');
 
@@ -85,21 +86,27 @@ export function parseClient(input) {
   if (!validTime(data.observedAt)) throw new Error('observedAt 需要包含采集时间和时区。');
   if (!['default', 'forced'].includes(data.method))
     throw new Error('method 填写 default（客户端默认配置）或 forced（限定密钥组）。');
+  if ((data.transport !== undefined && data.transport !== 'tcp') || (data.port !== undefined && data.port !== 443))
+    throw new Error('本页复测记录使用 TCP 443，请核对 transport 和 port。');
   const fields = {
     kind: 'client',
     stage: data.handshakeCompleted === true ? 'Finished' : data.stage,
-    protocol: data.protocol,
-    group: data.group,
+    protocol: text(data.protocol),
+    group: text(data.group),
     method: data.method,
     trusted: data.hostnameAndChainVerified,
     httpStatus: data.httpStatus,
     success: data.expectedResponse
   };
+  if (data.method === 'forced' && Array.isArray(data.offeredGroups) && data.offeredGroups.length === 1) {
+    fields.offeredGroup = text(data.offeredGroups[0]);
+  }
+  const node = nodeAddress(text(data.serverIp)) || '';
   const options = {
     objectParts: [host],
-    conditions: ['tcp443', text(data.serverIp), text(data.client), data.method, text(data.testCase)],
+    conditions: ['tcp443', node, text(data.client), data.method, text(data.testCase)],
     context: {
-      node: text(data.serverIp),
+      node,
       client: text(data.client),
       testCase: text(data.testCase),
       method: data.method
@@ -108,9 +115,17 @@ export function parseClient(input) {
     source: data.example === true ? 'fixture' : 'client',
     sample: data.example === true
   };
+  if (data.method === 'forced') options.conditions = ['tcp443', node, text(data.client), 'forced', fields.offeredGroup || '', text(data.testCase) || 'handshake'];
   // A Finished label alone does not establish that the handshake completed.
   if (data.handshakeCompleted !== true && fields.stage === 'Finished') delete fields.stage;
   return { facts: fields, options };
+}
+
+export function matchesSiteObservation(model, { options, facts }) {
+  return Boolean(options.context.node && options.context.client &&
+    (facts.method === 'forced' || options.context.testCase) &&
+    model.domain === options.objectParts[0] && nodeAddress(model.ip) === options.context.node &&
+    model.sample === options.sample && Date.parse(options.observedAt) >= Date.parse(model.observedAt));
 }
 
 export const clientExample = {
