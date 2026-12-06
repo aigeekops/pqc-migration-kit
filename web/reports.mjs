@@ -41,6 +41,12 @@ const firstProjectRules = {
 // Append a release with only the rules it changes. Earlier entries remain replayable.
 export const releases = [
   {
+    version: '0.4.8',
+    date: '2026-12-07',
+    title: '逐步整改与就地复制命令',
+    note: '网站报告按顺序展示改法、版本条件和验收。配置与复测命令可直接查看和复制。'
+  },
+  {
     version: '0.4.7',
     date: '2026-12-07',
     title: '统一证书与公钥、存储加密和比特币收款报告',

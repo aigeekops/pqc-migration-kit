@@ -50,6 +50,6 @@ export function taskSummary(task, ...controls) {
 
 export function actionLine(label, value) {
   const row = element('p', null, 'migration-step-meta');
-  row.append(element('strong', label), element('span', value));
+  row.append(element('strong', label), ' ', element('span', value));
   return row;
 }

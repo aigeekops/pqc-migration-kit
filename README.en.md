@@ -1,62 +1,46 @@
-# Cryptography Upgrade Toolkit
+# PQC Migration Kit
 
-[简体中文](README.md) · English · [Open the online toolkit](https://aigeekops.github.io/pqc-migration-kit/?lang=en)
+[简体中文](README.md) · English · [Online toolkit](https://aigeekops.github.io/pqc-migration-kit/?lang=en) · [Sample report](https://aigeekops.github.io/pqc-migration-kit/board-shop.example?lang=en)
 
-Start with something you maintain, check the evidence, and give the person making the change an acceptance test. The website, offline command and GitHub Action share a versioned rule engine. A development board order illustrates how the connection, the site's identity, the order backup and the Bitcoin payment each depend on a different use of cryptography.
+An open-source toolkit for developers and operators upgrading the cryptography of services they deploy. Check the configuration in use, follow the remediation steps in the report, and keep evidence from the retest. The browser, offline CLI and GitHub Action share a versioned rule engine.
 
-## Run locally
+## Four checks
+
+| Check | Input | Evidence you get |
+| --- | --- | --- |
+| Website HTTPS | Public hostname or HTTPS URL | Negotiated TLS version and key exchange group, legacy protocol and static RSA probe results, certificate chain and trust check |
+| Local certificates and public keys | PEM certificate, PEM public key or OpenSSH public key | Public key algorithm, certificate issuer signature and validity. Verify deployment and client trust in the actual environment |
+| Storage encryption | AWS CLI JSON from `GetBucketEncryption`, `HeadObject` or `DescribeKey` | New-object defaults, encryption metadata for a specific object version, and the permitted use and state of a KMS key |
+| Bitcoin payments | Mainnet transaction ID, `TXID:vout`, address or explorer link | Output script, public key visibility and spend status. Match the payment output to the merchant’s order record |
+
+## From findings to verification
+
+1. **Record the baseline.** Save the current observation for an endpoint, certificate or object. Each report shows the finding, next action and acceptance criteria.
+2. **Make changes in staging.** The self-managed NGINX guide shows where to edit, the required versions and the configuration to change. Read and copy individual configuration snippets and retest commands, or copy the full migration checklist.
+3. **Retest the same asset.** For HTTPS, import a handshake and request from a supported browser or SDK, including the negotiated group, certificate verification and application response. The project report prioritizes earlier observations collected under matching conditions.
+
+A public HTTPS check measures the endpoint serving the submitted hostname. For a proxied site, verify the visitor connection and your origin separately. For internal services, import a local client observation and inspect public certificates and keys in the browser.
+
+## Project reports and CI
+
+- **Keep and share evidence.** Save or delete local observations, compare retests and export JSON or Markdown. The domain link opens the latest available report. Print or save a PDF to retain a single observation.
+- **Reassess offline.** Use Node.js 24 to replay previously collected evidence. With regression checking enabled, CI fails when the latest two comparable real observations go from verified to requiring action. [GitHub Action](action.yml)
+- **Track standards.** Rules retain a version, references and replayable fixtures. A scheduled workflow checks upstream sources, and maintainers review changes before updating assessments. [Standards](https://aigeekops.github.io/pqc-migration-kit/?lang=en#/standards) · [Changelog](https://aigeekops.github.io/pqc-migration-kit/?lang=en#/updates) · [Standards maintenance guide (Chinese)](docs/standards-maintenance.md)
+
+```sh
+node scripts/replay-report.mjs project.json --lang en --fail-on-regression
+```
+
+## Data handling
+
+The browser parses certificates, public keys and AWS configuration locally. Public lookups send the normalized hostname to the configured TLS probe or the requested transaction ID or address to the mainnet index. Projects are stored in local IndexedDB. JSON exports contain selected evidence and project-scoped asset identifiers. The website, reports and Markdown checklists support English and Simplified Chinese.
+
+## Local preview and contributions
 
 ```sh
 python3 -B scripts/preview.py --port 8000
 ```
 
-Open the [local website](http://127.0.0.1:8000/?lang=en) or the [sample website report](https://aigeekops.github.io/pqc-migration-kit/board-shop.example?lang=en). The static site runs in a current browser with native JavaScript modules. The samples work without API keys or a package install.
+Open the [local preview](http://127.0.0.1:8000/?lang=en). To check live hostnames from the preview, set `TLS_PROBE_URL` and run `node scripts/configure-probe.mjs`. The probe must expose an HTTPS JSON endpoint with a `domain` query parameter and allow the preview site’s origin when hosted elsewhere. [Probe examples](test/evidence.test.mjs) · [Architecture (Chinese)](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.en.md)
 
-| Start with | Evidence you get | Where to make changes |
-| --- | --- | --- |
-| A domain or HTTPS URL | The TLS group selected or requested in a retry, plus the certificate chain and trust result from a separate connection | CDN, load balancer, reverse proxy, certificate issuance and renewal |
-| A PEM certificate, public key or OpenSSH public key | Public-key algorithm and, for a certificate, its issuer signature and validity | The service or signing process that uses the material |
-| AWS CLI JSON | S3 bucket defaults, a particular object version's encryption metadata, or KMS key capabilities | Backup configuration or the application that uses the key |
-| A Bitcoin mainnet transaction, `TXID:vout` or address | An output's locking script and spend status, or address statistics and a recent sample | The merchant's mapping from an order to a payment output |
-
-### Languages and sharing
-
-Use **中文 / EN** in the header at any time, including while filling out a form or reading a report. A language in the shared URL takes priority over a saved selection, followed by the browser's preferred languages. English is the fallback. Copying a domain report link includes the selected language. A clean `/<domain>` link also works. Real-domain links request the latest available observation when opened. Print or save a PDF to retain a particular result.
-
-All four walkthroughs, checks, evidence explanations, migration tasks and the changelog are available in both languages. The language selector also applies to Markdown handoffs. JSON files use the same fields in both languages. Names entered by a maintainer, raw public identifiers and commands retain their original spelling.
-
-### Connect a public TLS probe
-
-Live domain checks need an HTTPS endpoint returning a JSON report for a GET request with a `domain` parameter. Enable CORS for the site's origin when hosting the endpoint elsewhere. Set the `TLS_PROBE_URL` environment variable locally, then run `node scripts/configure-probe.mjs` to generate `web/probe-config.json`. The URL is visible to the browser, so use a public endpoint without embedded credentials. The local parsers, sample website, Bitcoin index lookup and report replay work independently. [Report parser](web/evidence.mjs) · [Sample payloads](test/evidence.test.mjs)
-
-## Verify an upgrade
-
-1. Each check opens with an interactive three-step board shop walkthrough and its upgrade plan. Jump directly to the input if you have evidence ready, or try a fixture. The website check also covers managed CDN and self-hosted NGINX configurations.
-2. Read the observation, recommended change and acceptance criteria below the input. A website check shows transport and identity together. Shared domain links open that same form with the domain filled in. To confirm a full application request, import a client observation with the target, node, client version, test case, negotiation mode, final group, trust checks, HTTP status and expected response. Client samples are marked `example: true`.
-3. Save the observation with the component and owner. On a later measurement of the same asset, the report prioritizes earlier observations collected under matching conditions. Saving an observation again does not count as a retest. If a rule revision changes the assessment or the next step, the record explains the change and links to that revision.
-4. Export JSON to continue in another browser or Markdown to hand off the task. Import merges records by ID. The historical demo opens a separate sample project showing how a rule revision differs from a new measurement.
-
-## Evidence and privacy
-
-Project reports let you delete individual records or an entire local project. The confirmation identifies the project and the number of records it contains. Export JSON first if you want a copy.
-
-A website lookup sends the normalized hostname to the configured probe. The report includes the observed node and upstream collection time. Mainnet lookups send the requested public address or transaction ID to Blockstream and may query mempool.space for incomplete records. The merchant associates an order with a specific output locally, and can record that the project does not accept on-chain payments.
-
-AWS JSON and public key material are parsed in the browser. Bucket defaults, a versioned object and KMS DescribeKey metadata produce separate observations. An object is linked to a key only when the identifiers match. Cross-region multi-Region keys require an ARN. When VersionId is absent, a maintainer can explicitly confirm that the object has no separate version.
-
-Saved projects use IndexedDB. Exports contain selected measurement fields, sources, times, and the component and owner supplied by the user. SHA-256 identifiers scoped to a project allow comparison of domains, nodes, clients, orders, objects and keys. Public or predictable inputs may be identifiable by guessing. Review an export before sharing. Project files are unsigned and client measurements are self-reported.
-
-## Rules, releases and CI
-
-Four versioned rules and twelve replayable fixtures cover the four tools. Revision 1 describes earlier observations. Revision 2 adds asset binding and acceptance conditions. The [Standards page](https://aigeekops.github.io/pqc-migration-kit/?lang=en#/standards) lists the sources behind each check, the latest comparison time and any differences or unavailable sources. The separate [changelog](https://aigeekops.github.io/pqc-migration-kit/?lang=en#/updates) is available for the whole site or an individual check and explains how a revision affects older evidence. The daily standards workflow is scheduled for 03:17 UTC and compares upstream publications and registries with a reviewed snapshot. Maintainers review changes before updating rules. [Rules and releases](web/reports.mjs) · [Fixtures](web/cases.mjs) · [Reviewed snapshot](standards/reviewed.json) · [Contribution guide](CONTRIBUTING.en.md)
-
-Use Node.js 24 to reassess an exported project offline.
-
-```sh
-node scripts/replay-report.mjs project.json --lang en
-node scripts/replay-report.mjs project.json --lang en --fail-on-regression
-```
-
-The replay returns JSON. With regression checking enabled, exit code 1 means the latest two comparable, dated, non-sample observations went from verified to requiring action. Invalid input returns 2. In another repository, check out the report and invoke the composite action by a pinned commit SHA. Pass the report path, optional `language` (`en` or `zh`) and optional `fail-on-regression`. [GitHub Action](action.yml)
-
-Released under the [Apache License 2.0](LICENSE).
+[Apache License 2.0](LICENSE)

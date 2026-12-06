@@ -215,7 +215,8 @@ export function localCheck(report, domain) {
   exit 1
 )`;
   return { label: group ? '用目标混合组验证完整握手' : '从本机验证握手和证书',
-    command, note: '将整段命令粘贴到 macOS 或 Linux 的终端，使用已安装的 OpenSSL 3.5+ 和可信 CA。业务响应另用真实客户端验证。',
+    command, version: '本机终端 · OpenSSL 3.5+ · macOS 或 Linux',
+    note: '将整段命令粘贴到 macOS 或 Linux 的终端，使用已安装的 OpenSSL 3.5+ 和可信 CA。业务响应另用真实客户端验证。',
     url: 'https://docs.openssl.org/3.5/man1/openssl-s_client/' };
 }
 

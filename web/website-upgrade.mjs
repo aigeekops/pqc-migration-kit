@@ -1,7 +1,7 @@
 export const websiteEntrances = [
   ['other', '其他入口或尚未确认'],
-  ['cloudflare', 'Cloudflare 代理'],
-  ['nginx', '自管 NGINX']
+  ['nginx', '自管 NGINX'],
+  ['cloudflare', 'Cloudflare 托管入口']
 ];
 
 const routes = {
@@ -16,7 +16,7 @@ const routes = {
   cloudflare: {
     prepare: '在 Cloudflare 选择测试域名所属的站点，打开 SSL/TLS → Edge Certificates。站点级设置影响同一站点的代理域名，先核对范围并记录旧值。',
     minimum: '在 Edge Certificates → Minimum TLS Version 选择 TLS 1.2。',
-    rsa: '在 Cipher suites → Custom 移除 TLS_RSA_WITH_*，保留与证书匹配的 ECDHE。需 Advanced Certificate Manager。',
+    rsa: '在 Cipher suites → Custom 移除 TLS_RSA_WITH_*，保留与证书匹配的 ECDHE。',
     hybrid: '在 Edge Certificates 打开 TLS 1.3，支持混合组的客户端可自动协商。',
     hybridRetest: '从支持混合组的默认浏览器访问测试域名。在 Analytics → HTTP Traffic 的 TLS Key Exchange 中核对 X25519MLKEM768。',
     apply: '在报告上方输入测试域名重新检查。访客到 Cloudflare 与 Cloudflare 回源分别验收。',
@@ -27,42 +27,82 @@ const routes = {
     prepare: '打开实际监听 HTTPS 的测试配置，备份当前文件。若测试域名与生产共用监听地址，先确认默认 server 的配置影响范围。',
     minimum: '把测试监听默认 server 的 ssl_protocols 设为 TLSv1.2 TLSv1.3。',
     rsa: '将 :!kRSA 加到 ssl_ciphers 末尾，保留现有 ECDHE 套件。',
-    hybrid: '确认 NGINX 使用 OpenSSL 3.5+。启用 TLS 1.3，并在显式配置的密钥组列表中加入 X25519MLKEM768。',
-    hybridPrep: '在测试机运行 nginx -V，确认 NGINX 使用支持目标组的 OpenSSL 3.5+。',
-    hybridRetest: '在 ssl_ecdh_curve 中保留现有客户端和证书使用的曲线。使用 auto 时，复测 OpenSSL 的默认组选用。',
+    hybridPrep: '入口版本低于 OpenSSL 3.5 时，先更新测试入口的 NGINX 包或镜像，再用 nginx -V 核对。',
+    hybrid: '在 ssl_protocols 保留 TLSv1.3。显式配置 ssl_ecdh_curve 时，将混合组加到现有列表开头。',
+    hybridRetest: '使用 auto 或默认曲线列表时，升级 TLS 库后先复测实际选组。',
     apply: '运行 nginx -t。通过后用现有发布流程重载测试入口，再用测试域名重新检查。',
-    scope: '修改后先运行 nginx -t，通过后重载测试入口。',
-    retest: '在测试机运行 nginx -V，记录 NGINX 使用的 OpenSSL 版本。'
+    versionCheck: {
+      label: '在测试服务器查看版本', command: 'nginx -V',
+      note: '查看 nginx version。OpenSSL 优先看 running with，没有这一项时看 built with。'
+    },
+    syntaxCheck: { label: '在测试服务器校验配置', command: 'nginx -t' }
   }
 };
 
-const changes = {
-  tlsSelected: '用默认配置的浏览器或 SDK 跑一次真实业务请求。',
-  tlsRetry: '用支持所请求密钥组的客户端完成一次握手。',
-  tlsEvidence: '从实际客户端取得协议、密钥组和握手结果。',
-  certTrust: '检查域名、有效期和中间证书，修正入口的证书链。',
-  certTraditional: '向签发方确认新证书和客户端支持，再在测试域名部署。',
-  certMissing: '从测试域名取得网站公开证书链。',
-  certCheck: '用目标客户端核对证书链和握手签名。'
+export function upgradeSetup(entrance) {
+  const { prepare, apply, scope, versionCheck, syntaxCheck } = routes[entrance] || routes.other;
+  return { prepare, apply, scope, versionCheck, syntaxCheck };
+}
+
+const remediation = {
+  minimum: { title: '关闭 TLS 1.0 和 1.1', requirement: '整改目标为 TLS 1.2 或更新版本。' },
+  rsa: { title: '停用 TLS 1.2 静态 RSA', requirement: '适用于 TLS 1.2 的加密套件。' },
+  hybrid: { title: '启用混合密钥组', requirement: '入口与测试客户端需支持 TLS 1.3 和 X25519MLKEM768。' },
+  certTraditional: { requirement: '先确认签发方支持目标证书，再用项目实际支持的客户端版本验收。' }
 };
 
-export function upgradeSetup(entrance) {
-  const { prepare, apply, scope } = routes[entrance] || routes.other;
-  return { prepare, apply, scope };
+const platformSteps = {
+  nginx: {
+    minimum: {
+      location: '测试监听的默认 server',
+      requirement: 'TLS 1.3 参数需 NGINX 1.13.0+ 与 OpenSSL 1.1.1+。',
+      snippet: { label: '替换 ssl_protocols 指令', command: 'ssl_protocols TLSv1.2 TLSv1.3;' }
+    },
+    rsa: {
+      location: '测试入口生效的 ssl_ciphers',
+      snippet: { label: '追加到现有套件列表末尾', command: ':!kRSA' }
+    },
+    hybrid: {
+      location: '测试入口的 ssl_protocols 和 ssl_ecdh_curve',
+      requirement: '入口需 OpenSSL 3.5+，并支持 X25519MLKEM768。',
+      snippet: { label: '加到显式曲线列表开头', command: 'X25519MLKEM768:' }
+    }
+  },
+  cloudflare: {
+    minimum: { location: 'SSL/TLS → Edge Certificates → Minimum TLS Version' },
+    rsa: {
+      location: 'SSL/TLS → Edge Certificates → Cipher suites',
+      requirement: '自定义 TLS 1.2 套件需 Advanced Certificate Manager。'
+    },
+    hybrid: { location: 'SSL/TLS → Edge Certificates → TLS 1.3' }
+  }
+};
+
+export function upgradeStep(step, entrance, domain) {
+  const kind = step.legacyProtocol ? 'minimum' : step.legacyRsa ? 'rsa' : step.guide === 'tlsClassical' ? 'hybrid' : step.guide;
+  const platform = platformSteps[entrance]?.[kind];
+  if (entrance === 'cloudflare' && domain.endsWith('.pages.dev') && ['minimum', 'rsa'].includes(kind)) {
+    return {
+      ...remediation[kind],
+      title: '核对 Pages 的托管限制',
+      location: 'Cloudflare Pages 的 pages.dev 域名',
+      actions: ['pages.dev 域名的最低 TLS 和套件由平台管理。需要自定义时，用可配置的自有域名验收。']
+    };
+  }
+  return {
+    title: step.title,
+    location: step.owner,
+    ...remediation[kind],
+    ...platform,
+    actions: upgradeActions(step, entrance)
+  };
 }
 
-export function upgradeChange(step, entrance) {
-  const route = routes[entrance] || routes.other;
-  if (step.guide === 'tlsLegacy') return step.legacyProtocol ? route.minimum : route.rsa;
-  if (step.guide === 'tlsClassical') return route.hybrid;
-  return changes[step.guide] || step.first;
-}
-
-export function upgradeActions(step, entrance) {
+function upgradeActions(step, entrance) {
   const route = routes[entrance] || routes.other;
   switch (step.guide) {
     case 'tlsLegacy':
-      return [upgradeChange(step, entrance)];
+      return [step.legacyProtocol ? route.minimum : route.rsa];
     case 'tlsClassical':
       return [route.hybridPrep, route.hybrid, route.hybridRetest].filter(Boolean);
     case 'tlsSelected':

@@ -28,7 +28,7 @@ The scheduled job runs daily at 03:17 UTC. Follow the runbook for adoption crite
 
 ## Preview and publish
 
-Use the local preview and Pages setup in the [README](README.en.md). The interactive board shop stories are in [stories.mjs](web/stories.mjs) and [story.mjs](web/story.mjs). The original video has a separate [English subtitle track](web/media/four-crypto-checks.en.vtt). Re-rendering that archived clip requires ffmpeg, a CJK font and an optional canvas dependency.
+Follow the [local preview instructions](README.en.md#local-preview-and-contributions). The interactive board shop stories are in [stories.mjs](web/stories.mjs) and [story.mjs](web/story.mjs). The original video has a separate [English subtitle track](web/media/four-crypto-checks.en.vtt). Re-rendering that archived clip requires ffmpeg, a CJK font and an optional canvas dependency.
 
 ```sh
 npm install --no-save --package-lock=false @napi-rs/canvas@0.1.100

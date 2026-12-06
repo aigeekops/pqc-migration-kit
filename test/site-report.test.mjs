@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildSiteReport, sampleReport } from '../web/site-report.mjs';
 import { domainInUrl, reportDomain, reportUrl, sampleDomain } from '../web/site-route.mjs';
-import { upgradeActions, upgradeChange, upgradeSetup, upgradeSources, websiteEntrances } from '../web/website-upgrade.mjs';
+import { upgradeStep, upgradeSetup, upgradeSources, websiteEntrances } from '../web/website-upgrade.mjs';
 import { translate } from '../web/i18n.mjs';
 
 const base = new URL('https://pages.example.com/project/');
 const row = (group, label) => group.find((r) => r.label === label);
+const instructions = (step, entrance, domain = 'shop.example.org') => upgradeStep(step, entrance, domain);
 function withRaw(facts, chain = sampleReport.chain) {
   return buildSiteReport({ ...sampleReport, raw: { ...sampleReport.raw, ...facts }, chain });
 }
@@ -75,16 +76,16 @@ test('observed legacy settings produce scoped changes before hybrid and certific
   assert.match(legacy.goal, /最低实测版本为 TLS 1\.2/);
   assert.match(rsa.finding, /TLS 1\.2.*静态 RSA/);
   assert.match(rsa.goal, /静态 RSA 探测套件被拒绝/);
-  assert.doesNotMatch(upgradeChange(legacy, 'other'), /静态 RSA/);
-  assert.doesNotMatch(upgradeChange(rsa, 'other'), /最低 TLS 版本/);
+  assert.doesNotMatch(instructions(legacy, 'other').actions[0], /静态 RSA/);
+  assert.doesNotMatch(instructions(rsa, 'other').actions[0], /最低 TLS 版本/);
   assert.equal(hybrid.guide, 'tlsClassical');
   assert.equal(translate(hybrid.finding, 'zh'), '本次握手选中传统密钥组 X25519');
   assert.equal(cert.guide, 'certTraditional');
   const rsaOnly = withRaw({ minTlsVersion: 'inconclusive', acceptsRsaKeyExchange: 'accepted' });
-  assert.doesNotMatch(upgradeActions(rsaOnly.steps[0], 'other').join(' '), /最低 TLS 版本/);
+  assert.doesNotMatch(instructions(rsaOnly.steps[0], 'other').actions.join(' '), /最低 TLS 版本/);
   const oldProtocolOnly = withRaw({ minTlsVersion: 'TLSv1.1' });
   assert.equal(translate(oldProtocolOnly.steps[0].finding, 'zh'), '入口仍接受 TLS 1.1');
-  assert.doesNotMatch(upgradeActions(oldProtocolOnly.steps[0], 'other').join(' '), /静态 RSA/);
+  assert.doesNotMatch(instructions(oldProtocolOnly.steps[0], 'other').actions.join(' '), /静态 RSA/);
   assert.equal(buildSiteReport(sampleReport, true).steps.length, 2);
 });
 test('upgrade instructions match the chosen endpoint and observed settings in both languages', () => {
@@ -94,21 +95,31 @@ test('upgrade instructions match the chosen endpoint and observed settings in bo
     acceptsRsaKeyExchange: 'accepted'
   });
   const [legacy, rsa, hybrid] = report.steps;
-  assert.match(upgradeChange(legacy, 'cloudflare'), /Minimum TLS Version/);
-  assert.match(upgradeChange(rsa, 'cloudflare'), /TLS_RSA_WITH_/);
-  assert.match(upgradeChange(legacy, 'nginx'), /ssl_protocols/);
-  assert.match(upgradeChange(rsa, 'nginx'), /:!kRSA/);
-  assert.match(upgradeSetup('nginx').apply, /nginx -t/);
-  assert.match(upgradeActions(hybrid, 'nginx').join(' '), /nginx -V.*ssl_ecdh_curve/);
+  assert.match(instructions(legacy, 'cloudflare').location, /Minimum TLS Version/);
+  assert.match(instructions(rsa, 'cloudflare').actions[0], /TLS_RSA_WITH_/);
+  assert.match(instructions(rsa, 'cloudflare').requirement, /Advanced Certificate Manager/);
+  assert.equal(instructions(legacy, 'nginx').snippet.command, 'ssl_protocols TLSv1.2 TLSv1.3;');
+  assert.match(instructions(legacy, 'nginx').requirement, /NGINX 1\.13\.0\+/);
+  assert.equal(instructions(rsa, 'nginx').snippet.command, ':!kRSA');
+  assert.equal(upgradeSetup('nginx').versionCheck.command, 'nginx -V');
+  assert.equal(upgradeSetup('nginx').syntaxCheck.command, 'nginx -t');
+  assert.match(instructions(hybrid, 'nginx').requirement, /OpenSSL 3\.5\+.*X25519MLKEM768/);
+  assert.match(instructions(hybrid, 'nginx').actions.join(' '), /nginx -V.*ssl_ecdh_curve/);
   const rsaOnly = withRaw({ minTlsVersion: 'inconclusive', acceptsRsaKeyExchange: 'accepted' }).steps[0];
-  assert.doesNotMatch(upgradeActions(rsaOnly, 'nginx').join(' '), /ssl_protocols/);
+  assert.doesNotMatch(instructions(rsaOnly, 'nginx').actions.join(' '), /ssl_protocols/);
   assert.match(upgradeSources(rsaOnly, 'cloudflare')[0][1], /cipher-suites/);
+  const pages = instructions(rsa, 'cloudflare', 'shop.pages.dev');
+  assert.match(pages.actions[0], /由平台管理/);
+  assert.equal(pages.snippet, undefined);
+  assert.match(translate(pages.actions[0], 'en'), /Cloudflare manages/);
   for (const [entrance, label] of websiteEntrances) {
+    const { prepare, apply, scope, versionCheck, syntaxCheck } = upgradeSetup(entrance);
     const names = [
-      label,
-      ...Object.values(upgradeSetup(entrance)).filter(Boolean),
-      ...report.steps.flatMap(step => [step.finding, step.goal, upgradeChange(step, entrance)]),
-      ...report.steps.flatMap(step => upgradeActions(step, entrance)),
+      label, prepare, apply, scope, versionCheck?.label, versionCheck?.note, syntaxCheck?.label,
+      ...report.steps.flatMap(step => {
+        const { title, location, requirement, snippet, actions } = instructions(step, entrance);
+        return [step.finding, step.goal, title, location, requirement, snippet?.label, ...actions];
+      }),
       ...report.steps.flatMap(step => upgradeSources(step, entrance).map(([name]) => name))
     ];
     for (const name of names) assert.doesNotMatch(translate(name, 'en'), /\p{Script=Han}/u, String(name));

@@ -4,7 +4,7 @@ import { actionLine, copyControl, element as el } from './result-view.mjs';
 import { describeTls, describeSiteIdentity, formatTime } from './evidence.mjs';
 import { migrationTasks, localCheck } from './migration.mjs';
 import { sampleDomain } from './site-route.mjs';
-import { websiteEntrances, upgradeActions, upgradeChange, upgradeSetup, upgradeSources } from './website-upgrade.mjs';
+import { websiteEntrances, upgradeSetup, upgradeSources, upgradeStep } from './website-upgrade.mjs';
 import catalog from './standards.mjs';
 
 export const sampleReport = {
@@ -59,6 +59,7 @@ const stepStates = {
   certTraditional: ['与签发方协调', 'blue'],
   certCheck: ['待复测', 'blue']
 };
+let selectedEntrance;
 
 function field(label, value, tone = 'neutral') {
   return { label, value: string(value), tone: value ? tone : 'missing' };
@@ -232,6 +233,150 @@ function evidenceSection(title, note, rows) {
   return box;
 }
 
+function commandBlock(item, snippet = false) {
+  const box = el('div', null, 'upgrade-command'), head = el('div', null, 'command-head');
+  const copy = copyControl(snippet ? '复制配置' : '复制命令', () => item.command);
+  writeAttribute(copy.querySelector('button'), 'aria-label', message('复制 {0}', item.label));
+  head.append(el('strong', item.label), copy);
+  const pre = el('pre');
+  pre.tabIndex = 0;
+  writeAttribute(pre, 'aria-label', item.label);
+  pre.append(el('code', verbatim(item.command)));
+  box.append(head);
+  if (item.version) box.append(el('p', item.version, 'command-version'));
+  box.append(pre);
+  if (item.note) box.append(el('p', item.note, 'command-note'));
+  return box;
+}
+
+function renderUpgrade(model, saveHost, retry) {
+  const section = el('section', null, 'next-steps'), head = el('div', null, 'section-head');
+  const choice = el('select'), label = el('label', null, 'upgrade-entry'), field = el('span', null, 'select-field');
+  const content = el('div');
+  for (const [value, name] of websiteEntrances) choice.add(optionLabel(name, value));
+  if (selectedEntrance && selectedEntrance.domain === model.domain) choice.value = selectedEntrance.value;
+  field.append(choice);
+  label.append(el('strong', '网站 HTTPS 入口'), field);
+
+  const requiresChanges = model.steps.some((step) =>
+    ['tlsClassical', 'tlsLegacy', 'certTrust', 'certTraditional'].includes(step.guide));
+  const planForEntrance = () => model.steps.map((step) => ({
+    ...step, ...upgradeStep(step, choice.value, model.domain), sources: upgradeSources(step, choice.value)
+  }));
+  const checks = [model.tls, model.identity].map((observation, index) => {
+    const check = localCheck(observation, model.domain);
+    return check && {
+      ...check, label: index ? '证书链与域名校验' : 'TLS 握手复测',
+      note: index ? '确认输出 Verify return code: 0 (ok)，再用目标客户端复测。' :
+        '核对 TLS 协议和协商组，再用默认配置的浏览器或 SDK 验证业务。'
+    };
+  }).filter(Boolean);
+  const sampleNote = model.sample && '这是示例域名。实际执行时，请打开你自己的测试域名报告。';
+  const boundaryNote = '公网报告测的是访客连接的入口。经过 CDN 时，请单独核对自管源站。';
+  const terminalNote = '本机只有 LibreSSL 时，先安装 OpenSSL 3.5+。Mac 可用 Homebrew 安装 openssl@3。';
+  head.append(el('h3', '怎么升级'), copyControl('复制升级清单', () => {
+    const { prepare, apply, versionCheck, syntaxCheck } = upgradeSetup(choice.value);
+    const commandText = (item) => item && [translate(item.label), item.version && translate(item.version),
+      item.command, item.note && translate(item.note)].filter(Boolean).join('\n');
+    return [
+      [model.domain, model.sample && translate('演示样例'), choice.selectedOptions[0].textContent, 'v' + catalog.version].filter(Boolean).join(' · '),
+      translate(boundaryNote),
+      requiresChanges && translate(prepare),
+      commandText(versionCheck),
+      ...planForEntrance().map((step, index) => [
+        (index + 1) + '. ' + translate(step.title),
+        translate('发现') + '  ' + translate(step.finding),
+        translate('操作位置') + '  ' + translate(step.location),
+        step.requirement && translate('版本与条件') + '  ' + translate(step.requirement),
+        ...step.actions.map((action, i) => '   ' + (i + 1) + '. ' + translate(action)),
+        commandText(step.snippet),
+        translate('验收') + '  ' + translate(step.goal),
+        step.verify && translate(step.verify),
+        ...step.sources.map(([title, url]) => translate(title) + ' ' + url)
+      ].filter(Boolean).join('\n')),
+      requiresChanges && translate(apply),
+      requiresChanges && commandText(syntaxCheck),
+      sampleNote && translate(sampleNote),
+      checks.length > 0 && translate(terminalNote),
+      ...checks.map(commandText)
+    ].filter(Boolean).join('\n\n');
+  }));
+
+  const draw = () => {
+    const { prepare, apply, scope, versionCheck, syntaxCheck } = upgradeSetup(choice.value);
+    const list = el('ol', null, 'migration-steps');
+    for (const step of planForEntrance()) {
+      const li = el('li'), title = el('div', null, 'migration-step-title'), state = el('span', step.state[0], 'state');
+      const body = el('div', null, 'upgrade-step-body'), directions = el('div');
+      state.dataset.tone = step.state[1];
+      title.append(el('h4', step.title), state);
+      directions.append(actionLine('发现', step.finding), actionLine('操作位置', step.location));
+      if (step.requirement) directions.append(actionLine('版本与条件', step.requirement));
+      if (step.actions.length === 1) directions.append(actionLine('具体操作', step.actions[0]));
+      else {
+        const actions = el('ol', null, 'upgrade-actions');
+        for (const action of step.actions) actions.append(el('li', action));
+        directions.append(actions);
+      }
+      directions.append(actionLine('验收', step.goal));
+      body.append(directions);
+      if (step.snippet) body.append(commandBlock(step.snippet, true));
+      li.append(title, body);
+      if (step.sources.length) {
+        const sources = el('div', null, 'stack-links');
+        for (const [text, url] of step.sources) {
+          const link = el('a', text);
+          link.href = url;
+          link.target = '_blank';
+          link.rel = 'noreferrer';
+          sources.append(link);
+        }
+        li.append(sources);
+      }
+      list.append(li);
+    }
+    const before = el('div', null, 'upgrade-prep');
+    const setup = el('div');
+    if (requiresChanges) setup.append(actionLine('改之前', prepare));
+    if (scope && !requiresChanges) setup.append(el('p', scope, 'report-hint'));
+    if (versionCheck) {
+      setup.append(el('p', '入口软件版本需在测试服务器确认。', 'report-hint'));
+    }
+    if (setup.childElementCount) before.append(setup);
+    if (versionCheck) before.append(commandBlock(versionCheck));
+    const after = el('div', null, 'upgrade-verify');
+    after.append(el('h4', requiresChanges ? '应用到测试入口并复测' : '复测与验收'));
+    if (requiresChanges) after.append(el('p', apply));
+    if (requiresChanges && syntaxCheck) after.append(commandBlock(syntaxCheck));
+    if (sampleNote) after.append(el('p', sampleNote));
+    if (checks.length) after.append(el('p', terminalNote, 'report-hint'));
+    const commands = el('div', null, 'upgrade-retests');
+    commands.append(...checks.map(check => commandBlock(check)));
+    after.append(commands, el('p', '受支持的客户端跑通业务后再上线。', 'report-hint'));
+    const verificationActions = el('div', null, 'task-actions');
+    const client = el('button', '导入复测记录', 'quiet-action');
+    client.type = 'button';
+    client.dataset.panel = 'client-dialog';
+    client.setAttribute('aria-haspopup', 'dialog');
+    verificationActions.append(client);
+    if (retry) {
+      const retest = el('button', '重新检查本域名', 'quiet-action');
+      retest.type = 'button';
+      retest.onclick = retry;
+      verificationActions.append(retest);
+    }
+    after.append(verificationActions);
+    content.replaceChildren(before, list, after);
+  };
+  choice.addEventListener('change', () => {
+    selectedEntrance = { domain: model.domain, value: choice.value };
+    draw();
+  });
+  draw();
+  section.append(head, label, el('p', boundaryNote, 'upgrade-scope'), content, saveHost);
+  return section;
+}
+
 export function renderSiteReport(host, model, { shareUrl, saveRecords, retry }) {
   const header = el('header', null, 'report-head');
   const meta = el('div', null, 'report-meta');
@@ -343,101 +488,12 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, retry }) 
     chain.append(frame);
   } else chain.append(el('p', '本次未取得证书链。'));
   chain.append(el('p', '证书探针向同一 IP 另建连接，信任校验使用探针的信任库。', 'report-hint'));
-  const tasks = el('section', null, 'next-steps'),
-    list = el('ul', null, 'migration-steps'),
-    saveHost = el('div', null, 'save-observations');
-  const choice = el('select'),
-    label = el('label', null, 'upgrade-entry'),
-    field = el('span', null, 'select-field'),
-    scope = el('p', null, 'report-hint');
-  for (const [value, name] of websiteEntrances) choice.add(optionLabel(name, value));
-  field.append(choice);
-  label.append(el('strong', '网站 HTTPS 入口'), field);
-  const tlsChanges = model.steps.some((step) => step.guide === 'tlsClassical' || step.guide === 'tlsLegacy');
-  const showScope = () => {
-    const note = tlsChanges && upgradeSetup(choice.value).scope;
-    scope.hidden = !note;
-    if (note) writeText(scope, note);
-  };
-  choice.addEventListener('change', showScope);
-  showScope();
-  const taskHead = el('div', null, 'section-head');
-  taskHead.append(el('h3', '怎么升级'), copyControl('复制升级清单', () => [
-    [model.domain, model.sample && translate('演示样例'), choice.selectedOptions[0].textContent, 'v' + catalog.version].filter(Boolean).join(' · '),
-    tlsChanges && translate(upgradeSetup(choice.value).prepare),
-    ...model.steps.map((step, index) => [
-      (index + 1) + '. ' + translate(step.finding) + ' · ' + translate(step.state[0]),
-      translate('操作位置') + '  ' + translate(step.owner),
-      ...upgradeActions(step, choice.value).map((action, i) => '   ' + (i + 1) + '. ' + translate(action)),
-      translate('验收') + '  ' + translate(step.goal),
-      translate(step.verify),
-      ...upgradeSources(step, choice.value).map(([title, url]) => translate(title) + ' ' + url)
-    ].filter(Boolean).join('\n')),
-    tlsChanges && translate(upgradeSetup(choice.value).apply)
-  ].filter(Boolean).join('\n\n')));
-  tasks.append(
-    taskHead,
-    el('p', '先在测试入口改。受支持的客户端跑通业务后再上线。', 'migration-intro'),
-    saveHost,
-    label,
-    scope
-  );
-  for (const step of model.steps) {
-    const li = el('li');
-    li.dataset.tone = step.state[1];
-    const title = el('div', null, 'migration-step-title'),
-      state = el('span', step.state[0], 'state'),
-      change = actionLine('处理'),
-      action = change.lastElementChild,
-      verify = actionLine('验收', step.goal);
-    state.dataset.tone = step.state[1];
-    title.append(el('h4', step.finding), state);
-    li.append(title);
-    const sources = el('div', null, 'stack-links upgrade-sources');
-    const showActions = () => {
-      writeText(action, upgradeChange(step, choice.value));
-      sources.replaceChildren(...upgradeSources(step, choice.value).map(([text, url]) => {
-        const source = el('a', text);
-        source.href = url;
-        source.target = '_blank';
-        source.rel = 'noreferrer';
-        return source;
-      }));
-    };
-    showActions();
-    choice.addEventListener('change', showActions);
-    li.append(change, verify, sources);
-    const controls = el('div', null, 'task-actions');
-    const observation = step.guide === model.tls.guide ? model.tls
-      : step.guide === model.identity.guide ? model.identity : null;
-    const check = observation && localCheck(observation, model.domain);
-    if (check) {
-      const label = observation === model.tls ? '复制握手复测命令' : '复制证书校验命令';
-      controls.append(copyControl(label, () => check.command));
-    }
-    if (step.guide === model.tls.guide) {
-      const client = el('button', '导入复测记录', 'quiet-action');
-      client.type = 'button';
-      client.dataset.panel = 'client-dialog';
-      client.setAttribute('aria-haspopup', 'dialog');
-      controls.append(client);
-    }
-    if (controls.childElementCount) li.append(controls);
-    list.append(li);
-  }
-  tasks.append(list);
-  if (!model.sample) {
-    tasks.append(el('p', '复测命令需 OpenSSL 3.5+，可在 macOS 或 Linux 终端运行。', 'report-hint'));
-  }
+  const saveHost = el('div', null, 'save-observations');
+  const tasks = renderUpgrade(model, saveHost, retry);
   const end = el('div', null, 'report-end');
   const standards = el('a', '采用标准', 'quiet-action');
   standards.href = '#/standards/https';
   end.append(standards);
-  if (retry) {
-    const retest = el('button', '重新检查', 'quiet-action');
-    retest.onclick = retry;
-    end.append(retest);
-  }
   host.replaceChildren(header, tasks, columns, chain, end);
   saveRecords(saveHost);
 }
