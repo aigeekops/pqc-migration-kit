@@ -136,7 +136,7 @@ function render(id, report, scope = report.taskScope, domain = '', options) {
     if (list.childElementCount) details.append(list);
     if (report.guide) {
       const area = evidenceArea(report.guide);
-      const link = element('a','采用标准','result-link');
+      const link = element('a','采用标准','result-link quiet-action');
       link.href = '#/standards/' + (area === 'tls' ? 'https' : area);
       details.append(link);
     }
@@ -221,10 +221,6 @@ function showInput(show) {
   $('check-start').hidden = !show;
   $('report-entry').hidden = show;
 }
-$('switch-site').addEventListener('click', () => requestAnimationFrame(() => {
-  $('site-target').focus();
-  $('site-target').select();
-}));
 function siteError(text) {
   showInput(true);
   $('site-report').replaceChildren();

@@ -66,7 +66,7 @@ body {
   transform: rotate(-4deg);
 }
 .utility {
-  gap: 1.6rem;
+  gap: 0.4rem;
 }
 .utility a,
 .tabs a,
@@ -77,6 +77,12 @@ body {
   font-weight: 650;
 }
 .utility a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.5rem;
+  padding: 0.25rem 0.55rem;
+  border-radius: 6px;
   color: var(--muted);
   font-size: 0.9rem;
 }
@@ -87,32 +93,44 @@ body {
   background: var(--info-bg);
   font: 600 0.8em/1.4 var(--sans);
 }
-.utility [aria-current],
-.utility a:hover,
 .secondary-link:hover,
 .foot a:hover {
   color: var(--accent);
-  text-decoration: underline;
 }
 .tabbar {
   background: #eef3f7;
   border-bottom: 1px solid var(--line);
 }
 .tabs {
-  gap: 1.7rem;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding-block: 0.35rem;
 }
 .tabs a {
-  border-bottom: 3px solid transparent;
-  padding: 0.7rem 0.1rem 0.58rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.35rem 0.85rem;
+  border-radius: 6px;
   color: var(--muted);
   white-space: nowrap;
 }
-.tabs a[aria-current] {
-  border-color: var(--accent);
+.tabs a:hover,
+.utility a:hover {
+  background: var(--wash);
   color: var(--accent-strong);
 }
-.tabs a:hover {
-  color: var(--accent);
+.tabs a[aria-current],
+.utility a[aria-current] {
+  background: var(--accent-strong);
+  color: var(--white);
+  font-weight: 720;
+}
+@media (forced-colors: active) {
+  :is(.tabs, .utility, .filter) a[aria-current] {
+    border: 2px solid Highlight;
+  }
 }
 .opener {
   position: relative;
@@ -237,9 +255,6 @@ body {
 }
 #story-play {
   flex: none;
-  border-color: transparent;
-  text-decoration: underline;
-  text-underline-offset: 0.2rem;
 }
 #story-caption {
   margin: 0;
@@ -577,13 +592,6 @@ button:disabled {
   .mast-row {
     min-height: 56px;
   }
-  .tabs {
-    justify-content: space-between;
-    gap: 0.25rem;
-  }
-  .tabs a {
-    font-size: 0.91rem;
-  }
   .opener {
     grid-template-columns: 1fr;
     gap: 1rem;
@@ -609,9 +617,6 @@ button:disabled {
   .bench-grid,
   .stack-grid {
     grid-template-columns: 1fr;
-  }
-  .utility {
-    gap: 0.75rem;
   }
   .entry-head {
     align-items: start;

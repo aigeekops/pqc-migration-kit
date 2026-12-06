@@ -121,10 +121,6 @@ body {
 .story-link:hover {
   background: #a3f2ec;
 }
-#story-play {
-  text-decoration: none;
-  border-color: #7895aa;
-}
 .tool-dialog {
   width: min(600px, calc(100% - 2rem));
   max-height: 85vh;
@@ -254,7 +250,7 @@ body {
 html[lang='en'] :is(h1, h2, h3, h4, .tabs a) {
   overflow-wrap: break-word;
 }
-@media (max-width: 650px) {
+@media (max-width: 840px) {
   .mast-row {
     position: relative;
     flex-direction: column;
@@ -268,7 +264,7 @@ html[lang='en'] :is(h1, h2, h3, h4, .tabs a) {
   }
   .utility {
     flex-wrap: wrap;
-    gap: 0.2rem 0.75rem;
+    gap: 0.2rem;
     min-height: 2.4rem;
   }
   .utility .language-switch {
@@ -276,13 +272,9 @@ html[lang='en'] :is(h1, h2, h3, h4, .tabs a) {
     top: 0.25rem;
     right: 0;
   }
-  html[lang='en'] .tabs {
-    gap: 0 0.8rem;
-    justify-content: flex-start;
-  }
 }
 .report-entry {
-  margin: 1rem 0;
+  margin: 1rem 0 0;
   font-size: 0.9rem;
 }
 .entry video {
@@ -307,10 +299,6 @@ button:disabled {
 #site-target[aria-invalid='true'] {
   border-color: var(--error-ink);
 }
-.report-end a {
-  font-size: 0.88rem;
-  text-underline-offset: 0.24em;
-}
 #site-report {
   overflow-wrap: anywhere;
   scroll-margin-top: 1rem;
@@ -333,7 +321,8 @@ button:disabled {
   padding: clamp(1.15rem, 2.5vw, 1.85rem) 0;
 }
 .report-head {
-  border-top: 2px solid var(--ink);
+  border-top: 0;
+  padding-top: clamp(0.8rem, 1.6vw, 1.25rem);
 }
 .report-head h1:focus {
   outline: none;
@@ -369,20 +358,12 @@ button:disabled {
 }
 .report-tools {
   margin-top: 1rem;
+  gap: 0.5rem;
 }
 .report-hint {
   font-size: 0.83rem;
   color: var(--muted);
   margin-top: 0.55rem;
-}
-.text-action {
-  background: transparent;
-  color: var(--accent-strong);
-  border: none;
-  padding: 0.45rem 0.15rem;
-  font-size: 0.9rem;
-  text-decoration: underline;
-  text-underline-offset: 0.23em;
 }
 .metric-grid {
   display: grid;
@@ -391,32 +372,18 @@ button:disabled {
 }
 .metric-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 0.4rem;
+  margin-bottom: 0.65rem;
 }
 .metric-count {
   font: 0.8rem/1.5 var(--mono);
   color: var(--muted);
-}
-.metric progress {
-  display: block;
-  appearance: none;
-  border: 0;
-  width: 100%;
-  height: 0.24rem;
-  background: var(--neutral-bg);
-  accent-color: var(--accent);
-  margin: 0.65rem 0 0.8rem;
-}
-.metric progress::-webkit-progress-bar {
-  background: var(--neutral-bg);
-}
-.metric progress::-webkit-progress-value {
-  background: var(--accent);
-}
-.metric progress::-moz-progress-bar {
-  background: var(--accent);
+  background: var(--page);
+  padding: 0.15rem 0.5rem;
+  border-radius: 5px;
 }
 .metric p {
   color: var(--muted);
@@ -515,7 +482,6 @@ button:disabled {
   font: 0.86rem/1.55 var(--mono);
 }
 .rule-details a {
-  display: inline-block;
   margin: 0.5rem 1rem 0 0;
 }
 .rule-details p {
@@ -592,14 +558,9 @@ button:disabled {
   .check-start {
     padding-top: 1.7rem;
   }
-  .tabs {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 0.15rem 0.7rem;
-  }
   .tabs a {
     font-size: 0.83rem;
+    padding-inline: 0.6rem;
   }
   .table-frame table,
   .table-frame tbody,
@@ -635,6 +596,18 @@ button:disabled {
   }
   #story-guide .field-guide {
     grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 540px) {
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.25rem;
+  }
+  .tabs a {
+    white-space: normal;
+    text-align: center;
+    line-height: 1.3;
   }
 }
 @media (max-width: 450px) {
@@ -685,14 +658,6 @@ button:disabled {
 .standards-group li {
   padding: 0.65rem 0;
   border-top: 1px solid var(--line);
-}
-.standards-group a {
-  color: var(--accent-strong);
-  font-weight: 620;
-  text-decoration: none;
-}
-.standards-group a:hover {
-  text-decoration: underline;
 }
 .standards-group small {
   display: inline-block;

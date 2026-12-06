@@ -50,8 +50,8 @@ const node = (tag, value, className) => {
   if (className) el.className = className;
   return el;
 };
-function link(text, href) {
-  const el = node('a', text);
+function link(text, href, className) {
+  const el = node('a', text, className);
   el.href = href;
   if (href.startsWith('https:')) {
     el.target = '_blank';
@@ -115,7 +115,7 @@ function addSaveButton(controls, feedback, identity, records) {
       }
       writeText(btn, '已保存到项目报告');
       assign.hidden = true;
-      controls.append(link('项目报告', '#/reports'));
+      controls.append(link('项目报告', '#/reports', 'quiet-action'));
       writeText(
         feedback,
         '已保存 ' + records.length + ' 项' + (persistence ? '' : '到当前窗口，请导出 JSON')
@@ -280,7 +280,10 @@ function recordCard(r, records) {
     );
   } else detail.append(node('p', '保存时与当前使用同一版规则 r' + rule.revision + '。'));
   const links = node('div', null, 'small-tools');
-  links.append(link(rule.id + ' · 更新记录', '#/updates/' + r.area), sourceLink(rule));
+  links.append(
+    link(rule.id + ' · 更新记录', '#/updates/' + r.area, 'quiet-action'),
+    sourceLink(rule)
+  );
   detail.append(links, factsTable(r.facts), node('h4', '同一对象的两次采集'));
   const peers = r.subject
     ? records
@@ -356,7 +359,7 @@ function displayRecords() {
     empty.append(
       node('h2', '还没有检查记录'),
       node('p', '打开一个功能页，检查后点「保存到项目报告」，或导入同事交接的 JSON。'),
-      link('检查第一个网站', '#/https/tool')
+      link('检查第一个网站', '#/https/tool', 'quiet-action')
     );
     list.append(empty);
     return;
@@ -621,7 +624,11 @@ function showUpdates(area) {
         };
         player.addEventListener('loadedmetadata', selectCaptions);
         selectCaptions();
-        const clip = detailPanel('观看首版原理短片', player, link('下载原版短片', release.video));
+        const clip = detailPanel(
+          '观看首版原理短片',
+          player,
+          link('下载原版短片', release.video, 'quiet-action')
+        );
         clip.querySelector('dialog').addEventListener('close', () => player.pause());
         item.append(clip);
       }
@@ -644,7 +651,11 @@ function showUpdates(area) {
       const related = project.records.filter(
         (row) => row.area === k && row.revision < r.revision
       ).length;
-      if (related) card.append(link('本项目有 ' + related + ' 条早期记录，查看重评', '#/reports'));
+      if (related) {
+        card.append(
+          link('本项目有 ' + related + ' 条早期记录，查看重评', '#/reports', 'quiet-action')
+        );
+      }
       list.append(card);
     }
   }
@@ -696,7 +707,11 @@ const aliases = {
   identity: 'identity/tool',
   https: 'https/tool'
 };
+let renderedUrl;
 function route() {
+  // A single history traversal can emit both popstate and hashchange.
+  if (location.href === renderedUrl) return;
+  const leavingReport = !$('report-entry').hidden;
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   const url = new URL(location.href);
   const domain = domainInUrl(url);
@@ -708,6 +723,7 @@ function route() {
     tab.hash = url.hash;
     history.replaceState(null, '', tab);
   }
+  renderedUrl = location.href;
   const hash = location.hash.slice(1);
   const [requested, part] = (
     (Object.hasOwn(aliases, hash) ? aliases[hash] : '') ||
@@ -729,7 +745,7 @@ function route() {
         target.tabIndex = -1;
         target.focus();
       }
-    : null;
+    : focusCurrentTool;
   $('feature').hidden = !feature;
   $('reports-page').hidden = page !== 'reports';
   $('standards-page').hidden = page !== 'standards';
@@ -763,7 +779,6 @@ function route() {
     );
     if (part === 'story' || hash === 'method')
       requestAnimationFrame(() => $('story-guide').scrollIntoView({ block: 'start' }));
-    if (part === 'tool' || part === 'material') requestAnimationFrame(() => focusTool(page));
   } else {
     pauseStory();
     if (page === 'standards') showStandards(areas.includes(part) ? part : '');
@@ -784,6 +799,10 @@ function route() {
   );
   currentArea = page;
   window.dispatchEvent(new CustomEvent('pqc:page', { detail: { page, domain } }));
+  if (feature && (part === 'tool' || part === 'material')) {
+    focusTool(page);
+    if (leavingReport && page === 'https') $('site-target').select();
+  }
 }
 function focusTool(page) {
   const field = $(
@@ -797,9 +816,13 @@ function focusTool(page) {
   field.focus({ preventScroll: true });
   $('tool').scrollIntoView({ block: 'start' });
 }
-$('jump-to-check').addEventListener('click', () =>
-  requestAnimationFrame(() => focusTool(currentArea))
-);
+function focusCurrentTool(event) {
+  if (event.currentTarget.href === location.href) {
+    event.preventDefault();
+    focusTool(currentArea);
+  }
+}
+$('jump-to-check').addEventListener('click', focusCurrentTool);
 document.addEventListener('click', (event) => {
   const trigger = event.target.closest('[data-panel]');
   if (trigger) $(trigger.dataset.panel).showModal();

@@ -44,7 +44,10 @@ body {
 
 button, input, textarea { font: inherit; }
 button { cursor: pointer; }
-a { color: var(--accent-strong); text-underline-offset: .2em; }
+a { color: var(--accent-strong); text-decoration: none; }
+a[target="_blank"] { font-weight: 620; border-radius: 3px; }
+a[target="_blank"]::after { content: " ↗" / ""; font-family: var(--sans); }
+a[target="_blank"]:hover { background: var(--wash); }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
 h1, h2, h3, p, figure { margin: 0; }
 .page-width { width: min(1120px, calc(100% - 5rem)); margin-inline: auto; }

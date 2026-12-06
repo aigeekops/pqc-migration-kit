@@ -7,9 +7,9 @@
 .lesson-download { color:var(--lesson-muted); font-size:.875rem; white-space:nowrap; }
 .lesson button { color:inherit; }
 .lesson button:focus-visible, .lesson input:focus-visible, .lesson a:focus-visible { outline:3px solid #ffbc82; outline-offset:3px; }
-.lesson-chapters { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin:1.3rem 0; border-bottom:1px solid var(--lesson-stroke); }
-.lesson-chapters button { padding:.45rem .25rem .68rem; border:0; border-bottom:3px solid transparent; background:none; color:var(--lesson-muted); font-weight:650; }
-.lesson-chapters button[aria-pressed=true] { color:var(--signal); border-color:var(--signal); }
+.lesson-chapters { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.25rem; margin:1.3rem 0; }
+.lesson-chapters button { padding:.5rem .25rem; border:1px solid var(--lesson-stroke); border-radius:6px; background:var(--lesson-panel); color:var(--lesson-muted); font-weight:650; }
+.lesson-chapters button[aria-pressed=true] { color:var(--lesson-bg); background:var(--signal); border-color:var(--signal); }
 .lesson-main { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(0,1fr); gap:clamp(1rem,2.5vw,2rem); align-items:center; }
 .lesson-visual { min-width:0; overflow:hidden; border:1px solid #344761; border-radius:9px; background:radial-gradient(ellipse at 46% 45%,#203343 0%,transparent 68%),radial-gradient(#52607a88 1px,transparent 1.1px) 0 0 / 16px 16px,#141f34; }
 .lesson-slate { display:flex; justify-content:space-between; padding:.8rem .95rem 0; color:#d7e2ef; font:650 .78rem var(--mono),var(--sans); letter-spacing:.045em; }
@@ -22,6 +22,7 @@
 #lesson-text { color:#d9e2ed; line-height:1.7; }
 .lesson-basis { display:flex; flex-wrap:wrap; gap:.35rem .8rem; margin-top:.85rem; font-size:.79rem; }
 .lesson-basis a { color:var(--lesson-muted); }
+.lesson a:hover { color:var(--lesson-bg); background:var(--signal); }
 .lesson-transport { margin-top:1.2rem; padding-top:1rem; border-top:1px solid var(--lesson-stroke); display:grid; grid-template-columns:auto minmax(2rem,1fr) auto; align-items:center; gap:clamp(.6rem,2vw,1.4rem); }
 #lesson-play, .lesson-arrows button { min-height:40px; border:1px solid #53647d; border-radius:6px; }
 #lesson-play { display:flex; align-items:center; justify-content:center; gap:.42rem; padding:.35rem .8rem; background:var(--signal); color:#101d2a; border-color:var(--signal); font-weight:720; min-width:5.4rem; }

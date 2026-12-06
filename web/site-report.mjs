@@ -187,10 +187,6 @@ function evidenceSection(title, note, rows) {
     el('h3', title),
     el('span', '已取得 ' + count + ' / ' + rows.length + ' 项', 'metric-count')
   );
-  const progress = el('progress');
-  progress.value = count;
-  progress.max = rows.length;
-  writeAttribute(progress, 'aria-label', title + '已取得字段');
   const dl = el('dl');
   for (const row of rows) {
     const pair = el('div'),
@@ -204,7 +200,7 @@ function evidenceSection(title, note, rows) {
     pair.append(el('dt', row.label), value);
     dl.append(pair);
   }
-  box.append(heading, progress, el('p', note), dl);
+  box.append(heading, el('p', note), dl);
   return box;
 }
 
@@ -232,8 +228,8 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, retry }) 
     el('p', detail, 'network-meta')
   );
   const toolbar = el('div', null, 'report-tools');
-  const share = el('button', '复制报告链接', 'example'),
-    print = el('button', '打印 / 存为 PDF', 'text-action');
+  const share = el('button', '复制报告链接', 'quiet-action'),
+    print = el('button', '打印 / 存为 PDF', 'quiet-action');
   const feedback = el('span', '', 'feedback');
   feedback.setAttribute('role', 'status');
   const fallback = el('input');
@@ -341,7 +337,7 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, retry }) 
         details.append(detailPanel(check.label, el('code', check.command), el('p', check.note)));
     }
     if (step.guide === model.tls.guide) {
-      const client = el('button', '导入客户端复测记录', 'text-action');
+      const client = el('button', '导入客户端复测记录', 'quiet-action');
       client.onclick = () => {
         document.getElementById('client-dialog').showModal();
         document.getElementById('client-json').focus();
@@ -358,7 +354,7 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, retry }) 
   refs.append(
     el('p', '这里的项数统计探针实际取得的字段，失败的校验也算一项观测。传输与身份各自判读。')
   );
-  const standards = el('a', '采用标准');
+  const standards = el('a', '采用标准', 'quiet-action');
   standards.href = '#/standards/https';
   refs.append(standards);
   end.append(saveHost);
@@ -369,7 +365,7 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, retry }) 
     end.append(cases);
   }
   if (retry) {
-    const retest = el('button', '重新检查', 'text-action');
+    const retest = el('button', '重新检查', 'quiet-action');
     retest.onclick = retry;
     end.append(retest);
   }
