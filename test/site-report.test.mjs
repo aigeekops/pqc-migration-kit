@@ -59,6 +59,27 @@ test('missing certificate collection and inconclusive probes stay unmeasured', (
   assert.equal(row(report.transport, '探测到的最低版本').value, null);
   assert.equal(row(report.transport, 'TLS 1.2 静态 RSA').value, null);
   assert.match(report.headline, /尚未取得网站证书/);
+  assert.deepEqual(report.steps[1].state, ['待补证据', 'neutral']);
+});
+test('observed legacy settings produce scoped changes before hybrid and certificate work', () => {
+  const report = withRaw({
+    keyExchangeGroup: 'X25519',
+    minTlsVersion: 'TLSv1.0',
+    acceptsRsaKeyExchange: 'accepted'
+  });
+  const [legacy, hybrid, cert] = report.steps;
+  assert.equal(legacy.state[0], '优先处理');
+  assert.match(legacy.finding('en'), /TLSv1\.0.*static RSA/);
+  assert.match(legacy.first, /最低协议版本设为 TLS 1\.2/);
+  assert.match(legacy.first, /停用静态 RSA/);
+  assert.match(legacy.goal, /完成业务请求/);
+  assert.equal(hybrid.guide, 'tlsClassical');
+  assert.equal(cert.guide, 'certTraditional');
+  const rsaOnly = withRaw({ minTlsVersion: 'inconclusive', acceptsRsaKeyExchange: 'accepted' });
+  assert.doesNotMatch(rsaOnly.steps[0].first, /最低协议版本/);
+  const oldProtocolOnly = withRaw({ minTlsVersion: 'TLSv1.1' });
+  assert.doesNotMatch(oldProtocolOnly.steps[0].first, /静态 RSA/);
+  assert.equal(buildSiteReport(sampleReport, true).steps.length, 2);
 });
 test('clean report links work at a root or a project prefix and contain only a hostname', () => {
   for (const prefix of [base, new URL('/', base)]) {

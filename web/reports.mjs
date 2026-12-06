@@ -40,6 +40,12 @@ const firstProjectRules = {
 // Append a release with only the rules it changes. Earlier entries remain replayable.
 export const releases = [
   {
+    version: '0.4.3',
+    date: '2026-12-06',
+    title: '网站报告的升级操作',
+    note: '优先呈现需要处理的设置。每项显示操作位置、升级办法和验收条件。命令按钮标明复测用途。'
+  },
+  {
     version: '0.4.2',
     date: '2026-12-06',
     title: '域名分享与报告操作',
