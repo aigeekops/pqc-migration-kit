@@ -133,7 +133,7 @@ export function describeTransaction(target, tx, outspends, paymentAddress = '') 
     guide: confirmed && counts.spent && !counts.open && !counts.pending && !counts.unknown ? 'bitcoinHistory' : 'bitcoinCheck',
     taskScope: tx.txid + (target.output === null ? ' · ' + scope : ':' + target.output) + (filter ? ' · ' + filter : ''),
     state: [txLocation(tx.status), confirmed ? 'blue' : 'neutral'],
-    title: keyText, detail: spendSummary(counts, confirmed) + '。', rows,
+    title: keyText, detail: spendSummary(counts, confirmed) + '。收款归属需与商家订单核对。', rows,
     groups: [{ title: '逐笔查看输出脚本与花费状态', records }],
     note: '同一交易可包含找零和多笔付款。输出编号与收款地址用来限定观察范围，归属须由收款方另行确认。',
     link: ['在区块浏览器核对交易', 'https://mempool.space/tx/' + tx.txid + (target.output === null ? '' : '#vout=' + target.output)]

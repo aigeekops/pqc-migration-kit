@@ -206,6 +206,18 @@ export function inspectPublicKey(input) {
   }
   const entries = matches.length ? matches.map(([, type, body]) => readPem(type, body)) : [readSsh(value)];
   const [first] = entries;
+  const name = first.key.name;
+  let family = '算法待识别';
+  if (first.key.pq) family = '后量子签名公钥';
+  else if (/^ML-KEM-/.test(name)) family = '后量子封装公钥';
+  else if (first.type || /^(Ed25519|Ed448|RSA-PSS)/.test(name)) family = '传统签名公钥';
+  else if (name === 'X25519' || name === 'X448') family = '传统密钥协商公钥';
+  else if (/^(RSA-|EC )/.test(name)) family = '传统公钥';
+  const detail = first.signature
+    ? family + '。证书信任需用目标客户端验证。'
+    : family === '传统签名公钥'
+      ? '若未来的量子计算机能从公钥恢复私钥，攻击者就能伪造签名。'
+      : '实际使用这把公钥的服务待核对。';
   const postQuantum = entries.some(entry => entry.key.pq || entry.signature?.pq);
   const rows = [['公钥算法', first.key.name]];
   if (first.key.oid) rows.push(['公钥 OID', first.key.oid]);
@@ -218,8 +230,8 @@ export function inspectPublicKey(input) {
     facts: { kind: 'material', leaf: Boolean(first.signature), key: first.key.name, signature: first.signature?.name },
     guide: 'localKey', taskScope: '本地公开材料 · ' + first.key.name,
     state: postQuantum ? ['发现后量子签名算法', 'good'] : ['本地读取', 'blue'],
-    title: first.signature ? '公开证书' : '公开密钥',
-    detail: '从粘贴的公开材料读取算法。', rows,
+    title: first.signature ? '证书公钥 · ' + name : name + ' · ' + family,
+    detail, rows,
     groups: entries.length > 1 ? [{ title: `输入的证书 · ${entries.length} 张`, records: entries.map((entry, index) => [
       `证书 ${index + 1}`, `公钥 ${entry.key.name} · 签发算法 ${entry.signature.name}`, `截至 ${formatTime(entry.validTo)}`
     ]) }] : [],

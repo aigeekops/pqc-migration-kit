@@ -377,30 +377,6 @@ body {
   font-size: 0.86rem;
   color: var(--muted);
 }
-#case-buttons {
-  display: grid;
-  gap: 0.36rem;
-}
-#case-buttons button {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  text-align: left;
-  min-height: 34px;
-  padding: 0.2rem 0.65rem;
-  border: 1px solid #9dbcc3;
-  border-radius: 5px;
-  color: var(--accent-strong);
-  background: var(--white);
-}
-#case-buttons button::after {
-  content: '↗';
-  font-family: system-ui, sans-serif;
-}
-#case-buttons button:hover {
-  background: white;
-  border-color: var(--accent);
-}
 .checkline {
   display: flex !important;
   align-items: center;

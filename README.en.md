@@ -32,11 +32,13 @@ Live domain checks need an HTTPS endpoint returning a JSON report for a GET requ
 ## Verify an upgrade
 
 1. Each check opens with an interactive three-step board shop walkthrough and its upgrade plan. Jump directly to the input if you have evidence ready, or try a fixture. The website check also covers managed CDN and self-hosted NGINX configurations.
-2. Read the observation, recommended change and acceptance criteria. A website check reports transport and identity side by side. To confirm a full application request, import a client observation with the target, node, client version, test case, negotiation mode, final group, trust checks, HTTP status and expected response. Client samples are marked `example: true`.
-3. Save the observation with the component and owner. After deploying a change, repeat the measurement for the same asset under the same conditions. Open the newer record to compare fields and rule revisions. Cached observations and differences in client, node, backup version or collection time are identified explicitly.
+2. Read the observation, recommended change and acceptance criteria below the input. A website check shows transport and identity together. Shared domain links open that same form with the domain filled in. To confirm a full application request, import a client observation with the target, node, client version, test case, negotiation mode, final group, trust checks, HTTP status and expected response. Client samples are marked `example: true`.
+3. Save the observation with the component and owner. After deploying a change, repeat the measurement for the same asset under the same conditions. The newer record shows the fields and the comparison inline. Cached observations and differences in client, node, backup version or collection time are identified explicitly.
 4. Export JSON to continue in another browser or Markdown to hand off the task. Import merges records by ID. The historical demo opens a separate sample project showing how a rule revision differs from a new measurement.
 
 ## Evidence and privacy
+
+Project reports let you delete individual records or an entire local project. The confirmation identifies the project and the number of records it contains. Export JSON first if you want a copy.
 
 A website lookup sends the normalized hostname to the configured probe. The report includes the observed node and upstream collection time. Mainnet lookups send the requested public address or transaction ID to Blockstream and may query mempool.space for incomplete records. The merchant associates an order with a specific output locally, and can record that the project does not accept on-chain payments.
 

@@ -80,15 +80,10 @@
             <div>
               <h3>第一步</h3>
               <p id="story-action"></p>
-              <button
-                type="button"
-                class="quiet-action"
-                aria-haspopup="dialog"
-                data-panel="stack-guide"
-                data-show="https"
-              >
-                按技术栈查看步骤
-              </button>
+              <div class="stack-links" data-show="https">
+                <a href="https://developers.cloudflare.com/ssl/origin-configuration/automatic-key-exchange/" target="_blank" rel="noreferrer">Cloudflare 回源配置</a>
+                <a href="https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_ecdh_curve" target="_blank" rel="noreferrer">NGINX 组配置</a>
+              </div>
             </div>
             <div>
               <h3>怎样验收</h3>
@@ -97,14 +92,8 @@
           </section>
         </div>
         <section id="tool" aria-labelledby="tool-heading" tabindex="-1">
-          <div id="report-entry" class="report-entry" hidden>
-            <a href="#/https/tool" class="quiet-action" id="switch-site">← 检查其他网站</a>
-          </div>
           <div class="check-start" id="check-start">
             <h2 id="tool-heading">检查网站的加密连接与证书</h2>
-            <p id="tool-intro">
-              输入一个域名，查看连接如何加密、网站用什么证书证明身份，以及该从哪里开始升级。
-            </p>
             <div class="bench-input">
               <div data-show="https">
                 <form id="site-form" novalidate>
@@ -199,16 +188,13 @@
               </div>
             </div>
             <div class="start-links">
-              <a id="sample-site" href="#/https/example" data-show="https">查看示例报告</a
-              ><button
-                type="button"
-                class="quiet-action"
-                aria-haspopup="dialog"
-                data-panel="case-library"
-                data-show="identity storage bitcoin"
-              >
-                查看样例</button
-              ><button
+              <a id="sample-site" href="#/https/example" data-show="https">查看示例报告</a>
+              <button type="button" id="ssh-example" data-show="identity">试用 SSH 公钥样例</button>
+              <button type="button" data-storage="bucket" data-show="storage">桶示例</button>
+              <button type="button" data-storage="object" data-show="storage">对象示例</button>
+              <button type="button" data-storage="kms" data-show="storage">密钥示例</button>
+              <button type="button" id="bitcoin-example" data-show="bitcoin">区块 170 的首笔转账</button>
+              <button
                 type="button"
                 class="quiet-action"
                 aria-haspopup="dialog"
@@ -246,17 +232,16 @@
           <div id="public-key-result" class="result" data-show="identity" aria-live="polite"></div>
           <div id="storage-result" class="result" data-show="storage" aria-live="polite"></div>
           <div id="bitcoin-result" class="result" data-show="bitcoin" aria-live="polite"></div>
-          <div class="workbench-extras">
-            <div id="client-result" class="result" data-show="https" aria-live="polite"></div>
-          </div>
+          <div id="client-result" class="result" data-show="https" aria-live="polite"></div>
+          <section id="case-library" class="case-library" aria-labelledby="case-title">
+            <h3 id="case-title">样例对照</h3>
+            <div id="case-buttons"></div>
+            <div id="case-preview" aria-live="polite" class="case-result" hidden></div>
+          </section>
         </section>
       </div>
       <section id="reports-page" class="subpage" hidden>
-        <p class="section-label">工作台</p>
         <h1>项目报告</h1>
-        <p class="lead">
-          把一次检查保存下来。下次打开时，可以比较同一对象的变化，或按当前规则重评旧证据。
-        </p>
         <div class="file-tools">
           <button type="button" id="import-btn" class="primary">导入 JSON</button
           ><input type="file" id="report-import" accept=".json,application/json" hidden />
@@ -265,28 +250,29 @@
           ><button type="button" id="new-project" class="example">新建项目</button
           ><button type="button" id="historic-example" class="example">试用历史报告</button>
         </div>
-        <label class="project-label" for="project-select">本机项目</label
-        ><select id="project-select"></select>
+        <label class="project-label" for="project-select">本机项目</label>
+        <div class="project-picker">
+          <select id="project-select"></select>
+          <button type="button" id="delete-project" class="quiet-action danger-action" aria-haspopup="dialog" disabled>删除项目</button>
+        </div>
         <p class="field-note">
           保存在此浏览器。文件使用项目内对象编号，包含自填的组件和维护人。导入会保留现有项目。
         </p>
         <button type="button" class="quiet-action" id="bitcoin-unused">
           本项目不使用比特币收款
         </button>
+        <div id="declaration-result" aria-live="polite"></div>
         <p id="file-status" role="status"></p>
         <div id="report-items"></div>
       </section>
       <section id="standards-page" class="subpage" hidden>
         <h1>采用标准</h1>
-        <p class="lead">查看每项检查采用的规范、可验证的内容和官方原文。</p>
         <div class="standards-meta" id="standards-meta"></div>
         <nav id="standards-filter" class="filter" aria-label="筛选采用标准"></nav>
         <div id="standards-list"></div>
       </section>
       <section id="updates-page" class="subpage" hidden>
-        <p class="section-label">规则与工具</p>
         <h1>更新记录</h1>
-        <p class="lead">查看每项规则改了什么，以及保存过的报告需要补哪项证据。</p>
         <nav id="update-filter" class="filter" aria-label="筛选更新"></nav>
         <div id="changes"></div>
       </section>
@@ -297,38 +283,12 @@
         </p></noscript
       >
     </main>
-    <dialog id="stack-guide" class="tool-dialog" aria-labelledby="stack-guide-title">
-      <div class="dialog-head">
-        <h2 id="stack-guide-title">按技术栈查看升级步骤</h2>
-        <button type="button" data-close aria-label="关闭窗口">×</button>
-      </div>
-      <div class="stack-grid">
-        <div>
-          <h3>使用托管 CDN</h3>
-          <p>
-            先分开浏览器到 CDN、CDN 到源站两段。例如在 Cloudflare
-            测试域名核对边缘协商，再从回源日志核对源站协商。准备限定混合组时，逐个验证源站和依赖服务能够建连。若出现握手失败，恢复原协商策略。
-          </p>
-          <a
-            href="https://developers.cloudflare.com/ssl/origin-configuration/automatic-key-exchange/"
-            target="_blank"
-            rel="noreferrer"
-            >Cloudflare 回源配置</a
-          >
-        </div>
-        <div>
-          <h3>自管 NGINX / OpenSSL</h3>
-          <p>
-            核对运行中的 NGINX 所链接的 TLS 库及可用组。先备份配置，在测试虚拟主机核对 TLS 1.3
-            与组列表。使用目标客户端和需要兼容的旧客户端各下一笔测试订单。出现回退或失败时恢复原列表并重新验证。
-          </p>
-          <a
-            href="https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_ecdh_curve"
-            target="_blank"
-            rel="noreferrer"
-            >NGINX 组配置</a
-          >
-        </div>
+    <dialog id="delete-dialog" class="tool-dialog" aria-labelledby="delete-title" aria-describedby="delete-description">
+      <h2 id="delete-title"></h2>
+      <p id="delete-description"></p>
+      <div class="form-actions">
+        <button type="button" class="quiet-action" data-close autofocus>取消</button>
+        <button type="button" id="confirm-delete" class="quiet-action danger-confirm">确认删除</button>
       </div>
     </dialog>
     <dialog id="storage-scope" class="tool-dialog" aria-labelledby="storage-scope-title">
@@ -387,30 +347,8 @@
         <button type="button" class="example" id="client-template">填入演示格式</button>
       </form>
       <p class="field-note">
-        从测试客户端或网关日志取同一次请求的数据。填写主机、节点、客户端版本和测试用例名，记录默认或强制选组、证书校验和预期业务响应。字段名见演示格式，example
-        为 true 表示样例。
+        使用同一次请求的握手、证书校验和业务响应记录。演示格式可直接试填。
       </p>
-    </dialog>
-    <dialog id="case-library" class="tool-dialog" aria-labelledby="case-library-title">
-      <div class="dialog-head">
-        <h2 id="case-library-title">查看样例</h2>
-        <button type="button" data-close aria-label="关闭窗口">×</button>
-      </div>
-      <div class="input-samples">
-        <div data-show="identity">
-          <button class="example" type="button" id="ssh-example">试用 SSH 公钥样例</button>
-        </div>
-        <div data-show="storage">
-          <button class="example" type="button" data-storage="bucket">桶示例</button>
-          <button class="example" type="button" data-storage="object">对象示例</button>
-          <button class="example" type="button" data-storage="kms">密钥示例</button>
-        </div>
-        <div data-show="bitcoin">
-          <button type="button" id="bitcoin-example">区块 170 的首笔转账</button>
-        </div>
-      </div>
-      <div id="case-buttons"></div>
-      <div id="case-preview" aria-live="polite" class="case-result" hidden></div>
     </dialog>
     <dialog id="assignment" class="tool-dialog" aria-labelledby="assignment-title">
       <div class="dialog-head">
@@ -423,13 +361,6 @@
       ><input id="owner" maxlength="80" placeholder="团队或负责人" />
       <p class="field-note">这两个自填字段会随报告导出。</p>
       <button type="button" data-close class="primary">完成</button>
-    </dialog>
-    <dialog id="declaration-dialog" class="tool-dialog" aria-labelledby="declaration-dialog-title">
-      <div class="dialog-head">
-        <h2 id="declaration-dialog-title">收款方式声明</h2>
-        <button type="button" data-close aria-label="关闭窗口">×</button>
-      </div>
-      <div id="declaration-result"></div>
     </dialog>
     <footer class="wrap foot">
       <span>极客行动 · 密码学升级工具箱</span>

@@ -1,6 +1,6 @@
 import { writeText, writeAttribute, optionLabel } from './language-ui.mjs';
 import { translate, language, languageUrl, message } from './i18n.mjs';
-import { detailPanel } from './detail-panel.mjs';
+import { copyControl, element as node, taskSummary } from './result-view.mjs';
 import catalog from './standards.mjs';
 import comparison from './standards-status.json' with { type: 'json' };
 import {
@@ -19,7 +19,9 @@ import {
 } from './reports.mjs';
 import { examples, exampleOptions } from './cases.mjs';
 import { selectStory, pauseStory } from './story.mjs';
-import { initialProject, allProjects, save, remember, persistence } from './project-store.mjs';
+import {
+  initialProject, allProjects, save, removeProject, removeRecord, onProjectChange, remember, persistence
+} from './project-store.mjs';
 import { appBase, domainInUrl, reportUrl } from './site-route.mjs';
 import { formatTime } from './evidence.mjs';
 
@@ -44,12 +46,6 @@ const sources = {
 let project = await initialProject();
 let currentArea,
   visibleRecords = 12;
-const node = (tag, value, className) => {
-  const el = document.createElement(tag);
-  if (value != null) writeText(el, value);
-  if (className) el.className = className;
-  return el;
-};
 function link(text, href, className) {
   const el = node('a', text, className);
   el.href = href;
@@ -107,11 +103,11 @@ function addSaveButton(controls, feedback, identity, records) {
         component: $('component').value.trim() || r.component,
         owner: $('owner').value.trim() || r.owner
       }));
-      const updated = await save({ format: 'pqc-project/1', project: identity, records: assigned });
+      const updated = await save({ format: 'pqc-project/1', project: identity, records: assigned }, { requireExisting: true });
       if (project.project === identity) {
         project = updated;
         updateCount();
-        if (currentArea === 'reports') displayRecords();
+        if (currentArea === 'reports') await displayProjects();
       }
       writeText(btn, '已保存到项目报告');
       assign.hidden = true;
@@ -152,7 +148,13 @@ export async function capture(host, area, facts, options = {}, compact = false) 
   try {
     const record = await makeRecord(identity, area, facts, options);
     const result = evaluate(record);
-    if (!compact) panel.append(statusBadge(result), summaryText(result), node('p', result.next));
+    if (!compact) {
+      const task = taskForRecord(record);
+      panel.append(
+        statusBadge(result), summaryText(result), factsTable(record.facts),
+        taskSummary({ title: result.next, goal: task.goal || task.verify })
+      );
+    }
     const controls = node('div', null, 'small-tools');
     const feedback = node('span', '', 'feedback');
     feedback.setAttribute('role', 'status');
@@ -161,34 +163,10 @@ export async function capture(host, area, facts, options = {}, compact = false) 
       component: $('component').value.trim() || record.component,
       owner: $('owner').value.trim() || record.owner
     });
-    const copy = button('复制交接任务', async () => {
-      const body = markdown({ records: [withAssignment()] }, language);
-      try {
-        await navigator.clipboard.writeText(body);
-        writeText(feedback, '交接任务已复制。');
-      } catch {
-        const box = node('textarea');
-        box.readOnly = true;
-        box.value = body;
-        writeAttribute(box, 'aria-label', '交接任务');
-        panel.append(box);
-        box.focus();
-        box.select();
-        writeText(feedback, '交接任务已选中，可手动复制。');
-      }
-    });
     addSaveButton(controls, feedback, identity, [record]);
-    controls.append(copy);
-    panel.append(
-      node(
-        'p',
-        (record.sample ? '演示样例 · ' : '') + sources[record.source] + ' · ' + reportName(project),
-        'field-note'
-      ),
-      controls,
-      feedback
-    );
-    if (!compact) panel.append(detailPanel('本次核对的字段', factsTable(record.facts)));
+    controls.append(copyControl('复制交接任务', () => markdown({ records: [withAssignment()] }, language)));
+    if (!compact) panel.append(node('p', sources[record.source] + ' · ' + reportName(project), 'field-note'));
+    panel.append(controls, feedback);
   } catch (e) {
     writeText(panel, e.message);
   }
@@ -202,7 +180,7 @@ function comparePanel(before, after) {
   const el = node('div', null, 'comparison'),
     c = compareRecords(before, after);
   el.append(node('strong', c.label), node('p', c.detail));
-  if (c.label === '本次观察相同' || c.changes.length) {
+  if (c.changes.length) {
     el.append(
       node(
         'p',
@@ -234,6 +212,10 @@ function recordCard(r, records) {
     old = evaluate(r, r.revision);
   const card = node('article', null, 'entry');
   const head = node('div', null, 'entry-head');
+  const actions = node('div', null, 'record-actions');
+  const remove = button('删除记录', () => confirmRemoval(r), 'quiet-action danger-action');
+  remove.setAttribute('aria-haspopup', 'dialog');
+  actions.append(statusBadge(result), remove);
   head.append(
     node(
       'h3',
@@ -241,15 +223,15 @@ function recordCard(r, records) {
         (r.sample ? translate('演示', locale) + ' · ' : '') +
         (assignmentText(r, 'component', locale) || translate(rule.title, locale))
     ),
-    statusBadge(result)
+    actions
   );
   card.append(
     head,
     node('p', rule.title + ' · ' + shortSubject(r) + ' · ' + sources[r.source], 'entry-meta'),
-    summaryText(result),
-    node('p', '下一步　' + result.next)
+    summaryText(result)
   );
-  card.append(node('p', '验收方法　' + taskForRecord(r).verify));
+  const task = taskForRecord(r);
+  card.append(taskSummary({ title: result.next, goal: task.goal || task.verify }));
   if (r.owner)
     card.append(
       node(
@@ -260,7 +242,7 @@ function recordCard(r, records) {
           assignmentText(r, 'owner', locale)
       )
     );
-  const detail = node('div');
+  const detail = node('div', null, 'record-review');
   detail.append(
     node(
       'p',
@@ -268,23 +250,23 @@ function recordCard(r, records) {
         '采集时间　{0} · 保存时间　{1}',
         r.observedAt ? formatTime(r.observedAt) : '待补',
         formatTime(r.savedAt)
-      )
+      ), 'field-note'
     )
   );
-  detail.append(node('h4', '同一份证据的规则重评'));
   if (r.revision !== rule.revision) {
     detail.append(
+      node('h4', '同一份证据的规则重评'),
       node('p', '保存时 r' + r.revision + '　' + old.summary),
       node('p', '当前 r' + rule.revision + '　' + result.summary),
       node('p', rule.impact)
     );
-  } else detail.append(node('p', '保存时与当前使用同一版规则 r' + rule.revision + '。'));
+  }
   const links = node('div', null, 'small-tools');
   links.append(
     link(rule.id + ' · 更新记录', '#/updates/' + r.area, 'quiet-action'),
     sourceLink(rule)
   );
-  detail.append(links, factsTable(r.facts), node('h4', '同一对象的两次采集'));
+  detail.append(factsTable(r.facts));
   const peers = r.subject
     ? records
         .filter(
@@ -300,6 +282,7 @@ function recordCard(r, records) {
         .sort((a, b) => b.savedAt.localeCompare(a.savedAt))
     : [];
   if (peers.length) {
+    detail.append(node('h4', '同一对象的两次采集'));
     const select = node('select');
     writeAttribute(select, 'aria-label', '用于比较的早期记录');
     peers.forEach((p, i) =>
@@ -318,12 +301,13 @@ function recordCard(r, records) {
     const show = () => comparison.replaceChildren(comparePanel(peers[Number(select.value)], r));
     select.onchange = show;
     show();
-    detail.append(select, comparison);
+    if (peers.length > 1) detail.append(select);
+    detail.append(comparison);
   } else
     detail.append(
       node(
         'p',
-        r.subject ? '还没有保存这个对象的更早记录。' : '先补对象标识，才能和以后采集的结果比较。'
+        r.subject ? '还没有保存这个对象的更早记录。' : '先补对象标识，才能和以后采集的结果比较。', 'field-note'
       )
     );
   if (r.area === 'storage' && r.facts.reference) {
@@ -348,7 +332,8 @@ function recordCard(r, records) {
   }
   if (r.area === 'bitcoin' && r.facts.order)
     detail.append(node('p', '这项订单映射由商家填写，链上索引只提供输出和花费状态。'));
-  card.append(detailPanel('证据、规则和前后比较', detail));
+  detail.append(links);
+  card.append(detail);
   return card;
 }
 function displayRecords() {
@@ -391,17 +376,26 @@ function displayRecords() {
 }
 async function displayProjects() {
   const projects = await allProjects();
-  project = projects.find((p) => p.project === project.project) || project;
+  const selected = projects.find(p => p.project === project.project) || await initialProject(projects);
+  if (selected.project !== project.project) {
+    $('declaration-result').replaceChildren();
+    visibleRecords = 12;
+  }
+  project = selected;
   const select = $('project-select');
   select.replaceChildren();
   for (const p of projects)
     select.add(optionLabel(reportName(p) + '（' + p.records.length + ' 条）', p.project));
+  if (!projects.length) select.add(optionLabel('尚无已保存项目', project.project));
   select.value = project.project;
+  select.disabled = !projects.length;
+  $('delete-project').disabled = !projects.length;
   updateCount();
   displayRecords();
 }
 async function choose(p) {
   project = p;
+  $('declaration-result').replaceChildren();
   remember(p.project);
   visibleRecords = 12;
   await displayProjects();
@@ -449,11 +443,44 @@ async function handle(work) {
     status(e.message);
   }
 }
+let pendingRemoval;
+const deleteDialog = $('delete-dialog');
+function confirmRemoval(record) {
+  status('');
+  pendingRemoval = { snapshot: project, record };
+  writeText($('delete-title'), record ? '删除这条检查记录？' : '删除整个项目？');
+  const description = record
+    ? message('{0} · {1} · 保存于 {2}', reportName(project), rules[record.area].title + ' · ' + shortSubject(record), formatTime(record.savedAt))
+    : message('将从本机删除「{0}」和其中的 {1} 条记录。', reportName(project), project.records.length);
+  writeText($('delete-description'), description);
+  deleteDialog.showModal();
+}
+$('delete-project').onclick = () => confirmRemoval();
+deleteDialog.addEventListener('close', () => { pendingRemoval = undefined; });
+$('confirm-delete').onclick = () => handle(async () => {
+  if (!pendingRemoval) return;
+  const { snapshot, record } = pendingRemoval;
+  pendingRemoval = undefined;
+  deleteDialog.close();
+  status('正在删除…');
+  try {
+    if (record) await removeRecord(snapshot.project, record.id);
+    else await removeProject(snapshot);
+  } finally {
+    await displayProjects();
+    ($('project-select').disabled ? $('new-project') : $('project-select')).focus({ preventScroll: true });
+  }
+  remember(project.project);
+  status(record ? '已删除这条检查记录。' : '已删除本机项目。');
+});
+onProjectChange(() => handle(displayProjects));
 $('project-select').onchange = (e) => {
   const id = e.target.value;
   handle(async () => {
     const list = await allProjects();
-    await choose(list.find((p) => p.project === id));
+    const next = list.find((p) => p.project === id);
+    if (!next) return displayProjects();
+    await choose(next);
     status('已切换项目。');
   });
 };
@@ -602,11 +629,9 @@ function showUpdates(area) {
   for (const release of releases) {
     if (release.title && (!area || !release.entries)) {
       const item = node('article', null, 'entry');
-      item.append(
-        node('p', release.date + ' · v' + release.version, 'entry-meta'),
-        node('h2', release.title),
-        node('p', release.note)
-      );
+      const changes = node('ul', null, 'release-notes');
+      for (const sentence of release.note.match(/[^。]+。?/gu) || []) changes.append(node('li', sentence));
+      item.append(node('p', release.date + ' · v' + release.version, 'entry-meta'), node('h2', release.title), changes);
       if (release.video) {
         const player = node('video');
         player.controls = true;
@@ -624,13 +649,8 @@ function showUpdates(area) {
         };
         player.addEventListener('loadedmetadata', selectCaptions);
         selectCaptions();
-        const clip = detailPanel(
-          '观看首版原理短片',
-          player,
-          link('下载原版短片', release.video, 'quiet-action')
-        );
-        clip.querySelector('dialog').addEventListener('close', () => player.pause());
-        item.append(clip);
+        writeAttribute(player, 'aria-label', '观看首版原理短片');
+        item.append(player, link('下载原版短片', release.video, 'quiet-action'));
       }
       list.append(item);
     }
@@ -669,34 +689,24 @@ function showCases(area) {
   $('case-preview').hidden = true;
   $('case-preview').replaceChildren();
   $('case-buttons').replaceChildren();
-  examples[area].forEach(([label, , facts], index) => {
-    $('case-buttons').append(
-      button(label, () => {
-        const box = $('case-preview');
-        box.hidden = false;
-        box.replaceChildren(node('h3', label));
-        void capture(box, area, facts, exampleOptions(area, index));
-      })
-    );
+  examples[area].forEach(([label, expected, facts], index) => {
+    const row = node('div', null, 'case-row');
+    const replay = button('回放', () => {
+      const box = $('case-preview');
+      box.hidden = false;
+      box.replaceChildren(node('h3', label));
+      void capture(box, area, facts, exampleOptions(area, index));
+    }, 'quiet-action');
+    writeAttribute(replay, 'aria-label', message('回放 {0}', label));
+    row.append(node('span', label), statusBadge({ code: expected }), replay);
+    $('case-buttons').append(row);
   });
 }
-const featureCopy = {
-  https: [
-    '检查网站的加密连接与证书',
-    '输入一个域名，看看连接如何加密、网站用什么证书证明身份，以及该从哪里开始升级。'
-  ],
-  identity: [
-    '检查手里的证书或公钥',
-    '粘贴 PEM 证书、公开密钥或 OpenSSH 公钥，读取算法与签发信息。材料只在这个浏览器解析。'
-  ],
-  storage: [
-    '检查存储数据怎么加密',
-    '从一份 AWS 配置开始。选择桶、对象或 KMS 密钥，查看它能证明什么，还需要核对哪一层。'
-  ],
-  bitcoin: [
-    '检查一笔比特币收款',
-    '输入交易或收款地址，查看输出如何锁定、公钥是否可见，以及哪些信息还需要商家核实。'
-  ]
+const featureTitles = {
+  https: '检查网站的加密连接与证书',
+  identity: '检查手里的证书或公钥',
+  storage: '检查存储数据怎么加密',
+  bitcoin: '检查一笔比特币收款'
 };
 const aliases = {
   method: 'https',
@@ -708,10 +718,10 @@ const aliases = {
   https: 'https/tool'
 };
 let renderedUrl;
-function route() {
+function route(event) {
   // A single history traversal can emit both popstate and hashchange.
   if (location.href === renderedUrl) return;
-  const leavingReport = !$('report-entry').hidden;
+  for (const video of $('changes').querySelectorAll('video')) video.pause();
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   const url = new URL(location.href);
   const domain = domainInUrl(url);
@@ -749,7 +759,7 @@ function route() {
   $('feature').hidden = !feature;
   $('reports-page').hidden = page !== 'reports';
   $('standards-page').hidden = page !== 'standards';
-  $('story-guide').hidden = !feature || Boolean(domain);
+  $('story-guide').hidden = !feature;
   $('area-standards').href = '#/standards' + (feature ? '/' + page : '');
   $('area-updates').href = '#/updates' + (feature ? '/' + page : '');
   $('updates-page').hidden = page !== 'updates';
@@ -765,8 +775,7 @@ function route() {
       showCases(page);
     }
     writeText($('feature-name'), rules[page].title);
-    writeText($('tool-heading'), featureCopy[page][0]);
-    writeText($('tool-intro'), featureCopy[page][1]);
+    writeText($('tool-heading'), featureTitles[page]);
     $('jump-to-check').href = '#/' + page + '/tool';
     writeText(
       $('jump-to-check'),
@@ -785,12 +794,14 @@ function route() {
     if (page === 'updates') showUpdates(areas.includes(part) ? part : '');
     if (page === 'reports') handle(displayProjects);
   }
-  if (!['tool', 'material', 'story'].includes(part) && hash !== 'method') window.scrollTo(0, 0);
+  if (domain) {
+    if (event?.type !== 'pqc:navigate') $('check-start').scrollIntoView({ block: 'start' });
+  } else if (!['tool', 'material', 'story'].includes(part) && hash !== 'method') window.scrollTo(0, 0);
   writeText(
     document.querySelector('title'),
     (domain ||
       (feature
-        ? featureCopy[page][0]
+        ? featureTitles[page]
         : page === 'reports'
           ? '项目报告'
           : page === 'standards'
@@ -801,7 +812,6 @@ function route() {
   window.dispatchEvent(new CustomEvent('pqc:page', { detail: { page, domain } }));
   if (feature && (part === 'tool' || part === 'material')) {
     focusTool(page);
-    if (leavingReport && page === 'https') $('site-target').select();
   }
 }
 function focusTool(page) {
@@ -817,7 +827,7 @@ function focusTool(page) {
   $('tool').scrollIntoView({ block: 'start' });
 }
 function focusCurrentTool(event) {
-  if (event.currentTarget.href === location.href) {
+  if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
     event.preventDefault();
     focusTool(currentArea);
   }

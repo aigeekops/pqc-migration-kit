@@ -94,6 +94,14 @@ test('PEM certificates, SPKI public keys and OpenSSH are usable locally', () => 
   assert.equal(field(inspectPublicKey('ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINdamAGCsQq31Uv+08lkBzoO4XLz2qYjJa8CGmj3B1Ea'), '公钥算法'), 'Ed25519');
   assert.throws(() => inspectPublicKey(key.privateKey.export({ format: 'pem', type: 'pkcs8' })), /私钥/);
 });
+test('public-key headlines distinguish signing from key agreement', () => {
+  for (const [type, role] of [['ed25519', '传统签名公钥'], ['x25519', '传统密钥协商公钥']]) {
+    const { publicKey } = generateKeyPairSync(type);
+    const report = inspectPublicKey(publicKey.export({ format: 'pem', type: 'spki' }));
+    assert.equal(report.title, report.facts.key + ' · ' + role);
+    assert.equal(report.facts.leaf, false);
+  }
+});
 test('raw IDs, outpoints, localized explorer URLs and address URLs resolve precisely', () => {
   assert.deepEqual(parseBitcoinTarget(id + ':1'), { ...target, output: 1 });
   assert.deepEqual(parseBitcoinTarget('https://mempool.space/zh/tx/' + id + '#vout=1'), { ...target, output: 1 });

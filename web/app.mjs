@@ -1,12 +1,12 @@
-import { writeText, writeAttribute } from './language-ui.mjs';
+import { writeText } from './language-ui.mjs';
 import { websiteProbeRequest } from './probe-config.mjs';
-import { language, translate, verbatim, message as localizedMessage } from './i18n.mjs';
-import { detailPanel } from './detail-panel.mjs';
+import { language, translate, verbatim } from './i18n.mjs';
+import { copyControl, element, taskSummary } from './result-view.mjs';
 import { reportUrl, domainInUrl, sampleDomain } from './site-route.mjs';
 import { buildSiteReport, renderSiteReport, sampleReport } from './site-report.mjs';
 import { capture, saveSiteObservations } from './workbench.mjs';
 import { websiteScope, storageScope, bitcoinScope, publicMaterialScope, parseClient, clientExample } from './materials.mjs';
-import catalog, { evidenceArea } from './standards.mjs';
+import { evidenceArea } from './standards.mjs';
 import { localCheck, migrationTasks, migrationText } from './migration.mjs';
 import { formatTime, inspectStorage, normalizeDomain } from './evidence.mjs';
 import { inspectPublicKey } from './public-key.mjs';
@@ -25,20 +25,13 @@ const storageExamples = {
   kms: { KeyMetadata: { KeyId: 'fixture-rsa-key', KeySpec: 'RSA_3072', KeyUsage: 'ENCRYPT_DECRYPT', KeyState: 'Enabled' } }
 };
 
-function element(tag, value, className) {
-  const node = document.createElement(tag);
-  if (value !== undefined) writeText(node, value);
-  if (className) node.className = className;
-  return node;
-}
-
 function recordsGroup(group) {
   const list = element('div');
   const more = element('button', '再显示 20 条', 'example');
   more.type = 'button';
   let index = 0;
-  function next() {
-    const end = Math.min(index + 20, group.records.length);
+  function next(limit) {
+    const end = Math.min(index + limit, group.records.length);
     while (index < end) {
       const [heading, ...lines] = group.records[index++];
       const row = element('div', undefined, 'record');
@@ -48,113 +41,50 @@ function recordsGroup(group) {
     }
     more.hidden = index >= group.records.length;
   }
-  next();
-  more.addEventListener('click', next);
+  next(3);
+  more.addEventListener('click', () => next(20));
   const section = element('section');
   section.append(element('h3', group.title), list, more);
   return section;
 }
 
-function actionCard(report, scope, domain) {
-  const task = migrationTasks[report.guide];
-  const check = localCheck(report, domain);
-  const card = element('section', undefined, 'migration-action');
-  const heading = element('h5', task.title);
-  const labels = element('dl');
-  for (const [label, text] of [['修改位置', task.owner], ['第一步', task.first], ['怎样验收', task.verify]]) {
-    labels.append(element('dt', label), element('dd', text));
-  }
-  const buttons = element('div', undefined, 'task-buttons');
-  const copy = element('button', '复制含原始对象的任务', 'example');
-  copy.type = 'button';
-  const status = element('span', '', 'copy-status');
-  status.setAttribute('role','status');
-  const fallback = element('textarea');
-  fallback.rows = 5;
-  fallback.readOnly = true;
-  fallback.hidden = true;
-  writeAttribute(fallback, 'aria-label', '可复制的迁移任务');
-  copy.addEventListener('click', async () => {
-    const text = migrationText(report, scope, check, language);
-    try {
-      await navigator.clipboard.writeText(text);
-      writeText(status, '任务已复制');
-    } catch {
-      fallback.value = text;
-      fallback.hidden = false;
-      fallback.focus();
-      fallback.select();
-      writeText(status, '任务文本已选中，可手动复制');
-    }
-  });
-  buttons.append(copy);
-  if (domain) {
-    const retest = element('button', '复测这个入口', 'example');
-    retest.type = 'button';
-    retest.addEventListener('click', () => {
-      $('site-target').value = domain;
-      writeText($('site-submit'), '检查网站');
-      $('site-form').requestSubmit();
-      $('site-context').scrollIntoView({ block: 'center' });
-    });
-    buttons.append(retest);
-  }
-  buttons.append(status);
-  card.append(element('p', '下一步', 'task-label'), heading, labels);
-  if (check) {
-    const details = element('section', undefined, 'task-command');
-    const code = element('code', check.command);
-    const link = element('a', '命令文档', 'result-link');
-    link.href = check.url; link.target = '_blank'; link.rel = 'noreferrer';
-    details.append(element('h5', check.label), code, element('p', check.note, 'result-note'), link);
-    card.append(details);
-  }
-  card.append(buttons, fallback);
-  return card;
-}
 
 function render(id, report, scope = report.taskScope, domain = '', options) {
+  const content = document.createDocumentFragment();
+  const meta = element('div', undefined, 'result-meta');
   const state = element('span', report.state[0], 'state');
   state.dataset.tone = report.state[1];
-  const content = document.createDocumentFragment();
-  content.append(state, element('h4', report.title, 'result-title'), element('p', report.detail, 'result-description'));
-  const highlights = (report.rows || []).filter(([label]) =>
-    ['公钥算法', '签发算法', '所查范围', '已确认链上的未花费输出'].includes(label));
-  if (highlights.length) {
-    const fields = element('dl', undefined, 'observed-values');
-    for (const [label,value] of highlights) fields.append(element('dt',label), element('dd',value));
-    content.append(fields);
-  }
-  if (report.rows?.length || report.groups?.length || report.note || report.link) {
-    const details = element('div');
-    const list = element('dl', undefined, 'evidence-list');
-    for (const [label, value] of report.rows ?? []) {
+  meta.append(state);
+  if (options?.sample) meta.append(element('span', '演示样例', 'sample-label'));
+  content.append(meta, element('h3', report.title, 'result-title'));
+  if (report.detail) content.append(element('p', report.detail, 'result-description'));
+  if (report.rows?.length) {
+    const fields = element('dl', undefined, 'evidence-list readable-facts');
+    for (const [label, value] of report.rows) {
+      if (label === '公钥算法' && report.guide === 'localKey') continue;
       const row = element('div');
-      row.append(element('dt', label), element('dd', ['对象记录的 KMS 密钥','对象版本','密钥标识','证书主体','签发者'].includes(label) ? verbatim(value) : value));
-      list.append(row);
+      const raw = ['对象记录的 KMS 密钥', '对象版本', '密钥标识', '证书主体', '签发者'].includes(label);
+      row.append(element('dt', label), element('dd', raw ? verbatim(value) : value));
+      fields.append(row);
     }
-    if (list.childElementCount) details.append(list);
-    if (report.guide) {
-      const area = evidenceArea(report.guide);
-      const link = element('a','采用标准','result-link quiet-action');
-      link.href = '#/standards/' + (area === 'tls' ? 'https' : area);
-      details.append(link);
-    }
-    if (report.note) details.append(element('p', report.note, 'result-note'));
-    if (report.link) {
-      const link = element('a', report.link[0], 'result-link');
-      link.href = report.link[1];
-      link.target = '_blank';
-      link.rel = 'noreferrer';
-      details.append(link);
-    }
-    for (const group of report.groups ?? []) details.append(recordsGroup(group));
-    content.append(detailPanel('检查证据', details));
+    if (fields.childElementCount) content.append(fields);
   }
-  if (migrationTasks[report.guide]) {
-    const task = migrationTasks[report.guide];
-    content.append(element('h5',task.title), element('p',task.first),
-      detailPanel('升级与验收步骤', actionCard(report, scope, domain)));
+  const task = migrationTasks[report.guide];
+  if (task) {
+    const check = localCheck(report, domain);
+    const actions = [];
+    if (check) actions.push(copyControl('复制 AWS CLI 命令', () => check.command));
+    if (!options?.sample)
+      actions.push(copyControl('复制含原始对象的任务', () => migrationText(report, scope, check, language)));
+    content.append(element('h3', '下一步', 'action-heading'), taskSummary(task, ...actions));
+  }
+  for (const group of report.groups ?? []) content.append(recordsGroup(group));
+  if (report.link) {
+    const source = element('a', report.link[0], 'result-link');
+    source.href = report.link[1];
+    source.target = '_blank';
+    source.rel = 'noreferrer';
+    content.append(source);
   }
   $(id).replaceChildren(content);
   if (report.facts && options) {
@@ -217,13 +147,10 @@ async function readJson(url, signal) {
 }
 
 let activeDomain = null;
-function showInput(show) {
-  $('check-start').hidden = !show;
-  $('report-entry').hidden = show;
-}
 function siteError(text) {
-  showInput(true);
+  activeDomain = null;
   $('site-report').replaceChildren();
+  $('client-result').replaceChildren();
   $('site-report').removeAttribute('aria-busy');
   siteContext(text);
 }
@@ -241,22 +168,19 @@ function showWebsite(report, sample) {
     saveRecords: controls => void saveSiteObservations(controls, items)
   });
   host.removeAttribute('aria-busy');
-  showInput(false);
-  const title = host.querySelector('h1');
-  title.tabIndex = -1;
-  title.focus({preventScroll:true});
   siteContext('');
   writeText($('site-context'), '已生成 ' + report.domain + ' 的网站报告。');
   $('site-context').hidden = false;
   $('site-context').classList.add('sr-status');
 }
 function queryWebsite(domain) {
+  if ($('client-result').dataset.host !== domain) $('client-result').replaceChildren();
   activeDomain = domain;
-  showInput(true);
   cancel('site');
   const host = $('site-report');
   host.replaceChildren();
   $('site-target').value = domain;
+  $('site-target').removeAttribute('aria-invalid');
   writeText($('site-submit'), '检查网站');
   $('site-context').classList.remove('sr-status');
   if (domain === sampleDomain) { showWebsite(sampleReport,true); return; }
@@ -275,19 +199,33 @@ function queryWebsite(domain) {
 function navigateToSite(domain) {
   const url = reportUrl(domain);
   if (url.href === location.href) { queryWebsite(domain); return; }
+  activeDomain = null;
   history.pushState(null, '', url);
   window.dispatchEvent(new Event('pqc:navigate'));
 }
-function syncWebsite(domain) {
+function syncWebsite(domain, page) {
   if (domain && domain !== activeDomain) queryWebsite(domain);
-  if (!domain && activeDomain) {
+  if (!domain && (tasks.has('site') || page === 'https' && activeDomain)) {
     cancel('site');
-    activeDomain = null;
     siteError('');
+    if (page === 'https') $('site-target').value = '';
   }
 }
-window.addEventListener('pqc:page', event => syncWebsite(event.detail.domain));
+window.addEventListener('pqc:page', event => syncWebsite(event.detail.domain, event.detail.page));
 syncWebsite(domainInUrl(new URL(location.href)));
+
+function updateSampleLink() {
+  $('sample-site').href = reportUrl(sampleDomain).href;
+}
+updateSampleLink();
+window.addEventListener('pqc:language', updateSampleLink);
+$('sample-site').addEventListener('click', event => {
+  if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  $('site-target').removeAttribute('aria-invalid');
+  navigateToSite(sampleDomain);
+  $('site-target').focus({ preventScroll: true });
+});
 
 async function ledgerReport(target, filter, order, signal) {
   const key = target.kind === 'tx' ? 'tx/' + target.id : 'address/' + target.address;
@@ -382,10 +320,11 @@ $('site-form').addEventListener('submit', event => {
     }
     navigateToSite(value.toLowerCase() === sampleDomain ? sampleDomain : normalizeDomain(value));
   } catch (error) {
-    if (activeDomain) {
+    if (domainInUrl(new URL(location.href))) {
       const home = new URL('./#/https', import.meta.url); home.search = location.search;
       history.pushState(null, '', home);
       window.dispatchEvent(new Event('pqc:navigate'));
+      $('site-target').value = value;
     }
     siteError(error.message);
     $('site-target').setAttribute('aria-invalid','true');
@@ -422,7 +361,6 @@ $('bitcoin-form').addEventListener('submit', event => {
 });
 $('bitcoin-example').addEventListener('click', () => {
   clearFilter();
-  $('case-library').close();
   $('bitcoin-target').value = firstPayment;
   syncOptions();
   $('bitcoin-form').requestSubmit();
@@ -442,7 +380,6 @@ function bindLocal(formId, inputId, resultId, inspect, collect) {
       const isSample = Boolean(input.dataset.sample);
       const scope = locale => (isSample ? translate('演示样例', locale) + ' · ' : '') +
         translate(report.displayScope || report.taskScope, locale);
-      if (isSample) report.detail = localizedMessage('演示样例。{0}', report.detail);
       const options = collect(input.value,Boolean(input.dataset.sample));
       render(resultId, report, scope, '', options);
     } catch (error) { message(resultId, error.message); }
@@ -454,7 +391,6 @@ bindLocal('storage-form', 'storage-json', 'storage-result', inspectStorage, (val
 bindLocal('public-key-form', 'public-key', 'public-key-result', inspectPublicKey, publicMaterialScope);
 for (const button of document.querySelectorAll('[data-storage]')) {
   button.addEventListener('click', () => {
-    $('case-library').close();
     $('storage-json').dataset.sample = 'true';
     $('storage-json').value = JSON.stringify(storageExamples[button.dataset.storage], null, 2);
     syncOptions();
@@ -462,7 +398,6 @@ for (const button of document.querySelectorAll('[data-storage]')) {
   });
 }
 $('ssh-example').addEventListener('click', () => {
-  $('case-library').close();
   $('public-key').dataset.sample = 'true';
   $('public-key').value = sshExample;
   $('public-key-form').requestSubmit();
@@ -493,14 +428,15 @@ $('client-form').addEventListener('submit',event=>{
     const {facts,options}=parseClient($('client-json').value);
     $('client-dialog-error').replaceChildren();
     $('client-dialog').close();
-    $('client-result').replaceChildren(element('h3','本机客户端记录'));
+    const host = options.objectParts[0];
+    $('client-result').dataset.host = host;
+    $('client-result').replaceChildren(element('h3','本机客户端记录 · ' + host));
     requestAnimationFrame(() => $('client-result').scrollIntoView({block:'center'}));
     void capture($('client-result'),'https',facts,options);
   } catch(e){ message('client-dialog-error',e.message); }
 });
 $('bitcoin-unused').addEventListener('click',()=>{
   $('declaration-result').replaceChildren();
-  $('declaration-dialog').showModal();
   void capture($('declaration-result'),'bitcoin',{kind:'unused'},{
     source:'manual',objectParts:['project-payment-method'],conditions:['merchant-declaration'],observedAt:new Date().toISOString()
   });

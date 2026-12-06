@@ -1,6 +1,6 @@
 import { writeText, writeAttribute } from './language-ui.mjs';
 import { translate, verbatim, message } from './i18n.mjs';
-import { detailPanel } from './detail-panel.mjs';
+import { copyControl, element as el, taskSummary } from './result-view.mjs';
 import { describeTls, describeSiteIdentity, formatTime } from './evidence.mjs';
 import { migrationTasks, localCheck } from './migration.mjs';
 import { sampleDomain } from './site-route.mjs';
@@ -121,7 +121,7 @@ export function buildSiteReport(report, sample = false) {
         (tls.facts.group ? ' ' + tls.facts.group + ' 的' : '') +
         '密钥材料，需补重试后的握手。'
       : tls.guide === 'tlsSelected'
-        ? '支持该组的客户端可用后量子算法保护会话密钥。还需用项目客户端确认完整握手和业务响应。'
+        ? '支持该组的客户端可用后量子算法保护会话密钥。'
         : tls.guide === 'tlsClassical'
           ? '此次选择仍依赖传统算法。优先核对入口配置及需要兼容的客户端。'
           : /fallback/.test(tls.facts.method || '')
@@ -132,7 +132,7 @@ export function buildSiteReport(report, sample = false) {
     : !leaf
       ? '探针未取到网站证书，可用目标客户端补取公开证书链。'
       : identity.guide === 'certTraditional'
-        ? '证书负责证明网站身份。升级这部分需要签发方与客户端共同支持。'
+        ? '迁移网站身份认证，需要签发机构和目标客户端支持新证书。'
         : '证书签发签名属于证书本身，实际握手签名还需对应客户端记录。';
   const guides = trustFailed ? [identity.guide, tls.guide] : [tls.guide, identity.guide];
   const steps = guides.map((guide) => ({ ...migrationTasks[guide], guide }));
@@ -140,6 +140,7 @@ export function buildSiteReport(report, sample = false) {
     steps.splice(trustFailed ? 1 : 0, 0, {
       title: '检查入口仍接受的旧版配置',
       owner: '公网 TLS 入口',
+      goal: '停用旧配置后，受支持的客户端仍能完成请求。',
       first:
         '清点仍需兼容的客户端，在测试入口收紧旧协议或静态 RSA 套件，再验证各客户端能否完成请求。',
       verify: '保留旧参数复测结果及业务兼容性记录。'
@@ -173,12 +174,6 @@ export function buildSiteReport(report, sample = false) {
   };
 }
 
-function el(tag, value, cls) {
-  const item = document.createElement(tag);
-  if (value != null) writeText(item, value);
-  if (cls) item.className = cls;
-  return item;
-}
 function evidenceSection(title, note, rows) {
   const box = el('section', null, 'metric');
   const count = rows.filter((row) => row.value !== null).length;
@@ -222,7 +217,7 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, retry }) 
       .join('  ·  ');
   header.append(
     meta,
-    el('h1', (locale) =>
+    el('h2', (locale) =>
       model.headlineParts.map((x) => translate(x, locale)).join(locale === 'en' ? '. ' : '，')
     ),
     el('p', detail, 'network-meta')
@@ -317,58 +312,42 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, retry }) 
   chain.append(el('p', '证书探针向同一 IP 另建连接，信任校验使用探针的信任库。', 'report-hint'));
   const tasks = el('section', null, 'next-steps'),
     list = el('ol');
-  tasks.append(el('h3', '接下来怎么做'));
+  const taskHead = el('div', null, 'section-head');
+  taskHead.append(el('h3', '接下来怎么做'), copyControl('复制升级清单', () => [
+    [model.domain, model.sample && translate('演示样例'), 'v' + catalog.version].filter(Boolean).join(' · '),
+    ...model.steps.map((step, index) => [
+      (index + 1) + '. ' + translate(step.title),
+      translate(step.owner), translate(step.first), translate(step.verify)
+    ].join('\n'))
+  ].join('\n\n')));
+  tasks.append(taskHead);
   for (const step of model.steps) {
     const li = el('li');
-    li.append(el('h4', step.title), el('p', step.first));
-    const details = el('div', null, 'step-acceptance');
-    details.append(
-      el(
-        'p',
-        (locale) =>
-          translate(step.owner, locale) +
-          (locale === 'en' ? '. ' : '。') +
-          translate(step.verify, locale)
-      )
-    );
+    const controls = [];
     if (step.guide === model.tls.guide) {
-      const check = localCheck(model.tls, model.domain);
-      if (check)
-        details.append(detailPanel(check.label, el('code', check.command), el('p', check.note)));
+      const client = el('button', '导入复测记录', 'quiet-action');
+      client.type = 'button';
+      client.dataset.panel = 'client-dialog';
+      client.setAttribute('aria-haspopup', 'dialog');
+      controls.push(client);
     }
-    if (step.guide === model.tls.guide) {
-      const client = el('button', '导入客户端复测记录', 'quiet-action');
-      client.onclick = () => {
-        document.getElementById('client-dialog').showModal();
-        document.getElementById('client-json').focus();
-      };
-      details.append(client);
-    }
-    li.append(details);
+    const observation = step.guide === model.tls.guide ? model.tls : step.guide === model.identity.guide ? model.identity : null;
+    const check = observation && localCheck(observation, model.domain);
+    if (check) controls.push(copyControl('复制 OpenSSL 命令', () => check.command));
+    li.append(taskSummary(step, ...controls));
     list.append(li);
   }
   tasks.append(list);
   const end = el('div', null, 'report-end'),
     saveHost = el('div', null, 'save-observations');
-  const refs = el('section', null, 'rule-details');
-  refs.append(
-    el('p', '这里的项数统计探针实际取得的字段，失败的校验也算一项观测。传输与身份各自判读。')
-  );
   const standards = el('a', '采用标准', 'quiet-action');
   standards.href = '#/standards/https';
-  refs.append(standards);
-  end.append(saveHost);
-  if (model.sample) {
-    const cases = el('button', '查看样例', 'quiet-action');
-    cases.type = 'button';
-    cases.dataset.panel = 'case-library';
-    end.append(cases);
-  }
+  end.append(saveHost, standards);
   if (retry) {
     const retest = el('button', '重新检查', 'quiet-action');
     retest.onclick = retry;
     end.append(retest);
   }
-  host.replaceChildren(header, columns, chain, tasks, refs, end);
+  host.replaceChildren(header, columns, tasks, chain, end);
   saveRecords(saveHost);
 }
