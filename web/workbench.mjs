@@ -747,7 +747,7 @@ function route(event) {
   $('feature').hidden = !feature;
   $('reports-page').hidden = page !== 'reports';
   $('standards-page').hidden = page !== 'standards';
-  $('story-guide').hidden = !feature;
+  $('story-guide').hidden = !feature || Boolean(domain);
   $('area-standards').href = '#/standards' + (feature ? '/' + page : '');
   $('area-updates').href = '#/updates' + (feature ? '/' + page : '');
   $('updates-page').hidden = page !== 'updates';

@@ -1,5 +1,6 @@
 import { writeAttribute, writeText } from './language-ui.mjs';
-import { websiteProbeRequest } from './probe-config.mjs';
+import { websiteReport } from './probe-config.mjs';
+import { importedSiteReport } from './site-collection.mjs';
 import { language, translate, verbatim } from './i18n.mjs';
 import { copyControl, element, taskSummary } from './result-view.mjs';
 import { reportUrl, domainInUrl, sampleDomain } from './site-route.mjs';
@@ -162,9 +163,14 @@ function showWebsite(report, sample) {
   ];
   if (sample) for (const item of items) Object.assign(item[2], {source:'fixture',sample:true});
   const host = $('site-report');
-  const measurementKey = JSON.stringify([model.domain, model.ip, report.scannedAt, sample]);
+  const measurementKey = JSON.stringify([model.domain, model.ip, report.scannedAt, sample, Boolean(report.imported)]);
   if (activeMeasurementKey !== measurementKey) siteClientRecords.clear();
   activeMeasurementKey = measurementKey;
+  for (const [method, record] of model.collection?.clients || []) {
+    const saved = siteClientRecords.get(method);
+    if (!saved || Date.parse(saved.options.observedAt) < Date.parse(record.options.observedAt)) siteClientRecords.set(method, record);
+    items.push(['https', record.facts, record.options]);
+  }
   updateClientCheck = renderSiteReport(host, model, {
     clientRecords: siteClientRecords,
     shareUrl: () => reportUrl(report.domain,undefined,language).href,
@@ -197,13 +203,13 @@ function queryWebsite(domain) {
   if (domain === sampleDomain) { showWebsite(sampleReport,true); return; }
   host.setAttribute('aria-busy','true');
   siteContext('正在检查 ' + domain + ' 的连接与证书…');
+  $('site-context').classList.add('sr-status');
+  const loading = element('div', null, 'measurement-loading');
+  loading.setAttribute('aria-hidden', 'true');
+  loading.append(element('strong', verbatim(domain)), element('p', '正在读取握手、协议和证书记录…'));
+  host.append(loading);
   return run('site', async signal => {
-    const request = await websiteProbeRequest(domain, signal);
-    const report = await readJson(request, signal, 'no-cache');
-    if (typeof report?.domain !== 'string' || report.domain.toLowerCase() !== domain ||
-        !report.raw || typeof report.raw !== 'object' || Array.isArray(report.raw)) {
-      throw new Error('探针未取得对应域名的报告。');
-    }
+    const report = await websiteReport(domain, signal, readJson);
     return () => showWebsite(report, false);
   }, text => siteError(domain + ' · ' + text));
 }
@@ -230,6 +236,25 @@ function updateSampleLink() {
 }
 updateSampleLink();
 window.addEventListener('pqc:language', updateSampleLink);
+$('site-record-file').addEventListener('change', async event => {
+  const input = event.target, file = input.files[0];
+  if (!file) return;
+  try {
+    if (file.size > 128000) throw new Error('请选择采集器生成的完整网站 JSON 记录。');
+    const report = importedSiteReport(await file.text());
+    cancel('site');
+    activeDomain = report.domain;
+    const url = reportUrl(report.domain);
+    if (location.href !== url.href) history.pushState(null, '', url);
+    window.dispatchEvent(new Event('pqc:navigate'));
+    $('site-target').value = report.domain;
+    $('client-result').replaceChildren();
+    $('client-dialog-error').replaceChildren();
+    $('client-dialog').close();
+    showWebsite(report, false);
+  } catch (error) { message('client-dialog-error', error.message); }
+  input.value = '';
+});
 $('sample-site').addEventListener('click', event => {
   if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault();

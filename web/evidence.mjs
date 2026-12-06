@@ -79,7 +79,8 @@ export function describeTls(report) {
     ['观察到的消息', stage], [retry ? '请求的密钥组' : '探针返回的密钥组', group || NOT_OBSERVED],
     ['协议版本', protocol], ['加密套件', raw.cipherSuite || NOT_OBSERVED],
     ['最低已观察到的版本', legacy.minTlsVersion || '未测定'],
-    ['TLS 1.2 静态 RSA 探测', legacyLabels[legacy.rsaStatus]], ['完整握手', stage === NOT_OBSERVED ? '未取得完成记录' : '此密钥组探针采集到 Hello 阶段']
+    ['TLS 1.2 静态 RSA 探测', legacyLabels[legacy.rsaStatus]], ['完整握手', raw.probeMethod === 'openssl-default-https' && raw.helloRetryRequest === false
+      ? '默认 HTTPS 客户端完成握手' : stage === NOT_OBSERVED ? '未取得完成记录' : '此密钥组探针采集到 Hello 阶段']
   ];
   if (reportedGroup) rows.push(['探针报告的组名（连接来源待核对）', reportedGroup]);
   if (raw.probeMethod === 'classical-fallback' || raw.probeMethod === 'legacy-only-fallback') {
@@ -101,7 +102,8 @@ export function describeSiteIdentity(report) {
     report.chain.filter(cert => cert && typeof cert.crypto === 'object' && cert.crypto !== null);
   const leaf = chain.find(cert => cert.role === 'leaf');
   if (!leaf) return {
-    facts: { kind: 'endpoint', leaf: false, certificateGroup },
+    facts: { kind: 'endpoint', leaf: false, certificateGroup,
+      ...(raw.probeMethod === 'openssl-default-https' && raw.authorized === false ? {trusted: false} : {}) },
     guide: 'certMissing', state: ['证据不足', 'neutral'], title: '探针未取得网站叶证书',
     detail: '需要取得网站出示的证书才能判断信任状态。', rows: []
   };
@@ -111,7 +113,7 @@ export function describeSiteIdentity(report) {
   const rows = [
     ['证书主体', leaf.subject || NOT_OBSERVED], ['叶证书公钥', key], ['叶证书的签发签名', sig],
     ['签发者', leaf.issuer || NOT_OBSERVED], ['生效时间', formatTime(leaf.validFrom)], ['到期时间', formatTime(leaf.validTo)],
-    ['域名与信任链校验', trust], ['本次握手签名算法', '接口未提供 CertificateVerify 算法']
+    ['域名与信任链校验', trust], ['本次握手签名算法', raw.handshakeSignature || '接口未提供 CertificateVerify 算法']
   ];
   if (raw.authorized === false && raw.authorizationError) rows.push(['信任校验错误', raw.authorizationError]);
   const keyFamily = /^(?:RSA|ECDSA|EC[- (]|Ed25519|Ed448|DSA)/i.test(key) ? '传统证书公钥' :

@@ -45,4 +45,12 @@ python3 -B scripts/preview.py --port 8000
 
 打开 [本地预览](http://127.0.0.1:8000/?lang=zh)。如需在本地查询真实域名，设置 `TLS_PROBE_URL`，再运行 `node scripts/configure-probe.mjs`。探针须提供接受 `domain` 查询参数的 HTTPS JSON 接口，跨域时允许站点来源。 [接入样例](test/evidence.test.mjs) · [架构](ARCHITECTURE.md) · [贡献指南](CONTRIBUTING.md)
 
+Pages 发布时会对本仓库的站点采集八项证据。采集器固定一个公网 IP，分别测试四个 TLS 版本、TLS 1.2 静态 RSA、限定混合组、默认 HTTPS 请求及证书链。报告附原始 JSON 和采集时间。部署和每日刷新都会更新记录。其他域名沿用配置的公网接口。
+
+自管域名可在 `/.well-known/pqc-migration-kit.json` 发布 `{"repository":"OWNER/REPO"}`，再将仓库变量 `PQC_SITE` 设为该域名。也可用 Python 3 和 OpenSSL 3.5+ 在本机采集，随后在网站的“导入本机复测记录”中选择输出文件。采集器默认检查仓库对应的 Pages 域名。
+
+```sh
+GITHUB_REPOSITORY=OWNER/REPO python3 scripts/collect_site.py --site www.example.org --output site.json
+```
+
 [Apache License 2.0](LICENSE)

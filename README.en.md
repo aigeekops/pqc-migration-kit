@@ -45,4 +45,12 @@ python3 -B scripts/preview.py --port 8000
 
 Open the [local preview](http://127.0.0.1:8000/?lang=en). To check live hostnames from the preview, set `TLS_PROBE_URL` and run `node scripts/configure-probe.mjs`. The probe must expose an HTTPS JSON endpoint with a `domain` query parameter and allow the preview site’s origin when hosted elsewhere. [Probe examples](test/evidence.test.mjs) · [Architecture (Chinese)](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.en.md)
 
+Each Pages deployment collects eight observations on a single IP for the publishing repository's site. The collector tests four TLS versions, static RSA on TLS 1.2, a hybrid-only handshake, a default HTTPS request, and certificate trust. The report includes the timestamp and the original JSON. Deployments and the existing daily refresh update the record.
+
+To collect evidence for a custom domain, publish `{"repository":"OWNER/REPO"}` at `/.well-known/pqc-migration-kit.json` on that domain and set the repository variable `PQC_SITE` to its hostname. For a local run, use Python 3 and OpenSSL 3.5+, then choose the output file in the website's client record dialog.
+
+```sh
+GITHUB_REPOSITORY=OWNER/REPO python3 scripts/collect_site.py --site www.example.org --output site.json
+```
+
 [Apache License 2.0](LICENSE)

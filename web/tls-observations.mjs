@@ -4,6 +4,7 @@ const groupName = value => typeof value === 'string' && /^[\w -]{1,64}$/.test(va
 const versions = { tls10: 'TLSv1.0', tls11: 'TLSv1.1', tls12: 'TLSv1.2', tls13: 'TLSv1.3' };
 const wireVersion = value => value === 'TLSv1' ? 'TLSv1.0' : value;
 export const staticRsaCipher = value => typeof value === 'string' && /^TLS_RSA_WITH_[A-Z0-9_]{1,70}$/.test(value);
+export const isHybridGroup = value => typeof value === 'string' && Object.keys(catalog.hybridGroups).some(name => name.toLowerCase() === value.toLowerCase());
 
 export function nodeAddress(value) {
   if (typeof value !== 'string' || !value) return null;
@@ -38,6 +39,10 @@ export const legacyLabels = {
   protocol_version: '收到协议版本拒绝',
   no_shared_cipher: '服务端确认没有共同套件',
   handshake_failure: '未测定（握手失败，原因未明）',
+  certificate_error: '收到证书校验错误',
+  client_unavailable: '采集端无法发起该版本的握手',
+  attempted: '已尝试，接口未返回单项结果',
+  not_negotiated: '本轮未协商成功，接口未返回原因',
   reset: '未测定（连接重置）',
   closed: '未测定（连接提前关闭）',
   timeout: '未测定（超时）',
@@ -52,7 +57,7 @@ function attemptResult(attempt, version, rsa = false) {
     return wireVersion(attempt.version) === version && (!rsa || staticRsaCipher(attempt.cipher)) ? 'accepted' : 'inconclusive';
   }
   if (attempt.outcome === 'no_shared_cipher' && !rsa) return 'inconclusive';
-  return ['protocol_version', 'no_shared_cipher', 'handshake_failure', 'reset', 'closed', 'timeout'].includes(attempt.outcome)
+  return ['protocol_version', 'no_shared_cipher', 'handshake_failure', 'reset', 'closed', 'timeout', 'certificate_error', 'client_unavailable'].includes(attempt.outcome)
     ? attempt.outcome : 'inconclusive';
 }
 
@@ -73,7 +78,13 @@ export function legacyEvidence(raw) {
     const direct = attemptResult(attempts[key], version);
     const selected = raw.helloRetryRequest === false && wireVersion(raw.tlsVersion) === version;
     if (direct === 'accepted' || selected || (key === 'tls12' && rsaStatus === 'accepted')) facts[key] = 'accepted';
-    else facts[key] = direct ?? (minimum === version && !(key === 'tls13' && raw.helloRetryRequest === true) ? 'accepted' : 'unreported');
+    else if (direct) facts[key] = direct;
+    else if (minimum === version && !(key === 'tls13' && raw.helloRetryRequest === true)) facts[key] = 'accepted';
+    else if (key !== 'tls13' && raw.probeContract === 'ismywebsitepostquantum-v1') {
+      // The v1 implementation attempts all three versions. A known higher minimum rules out
+      // an accepted lower offer, but resets and TLS alerts are indistinguishable in its API.
+      facts[key] = Object.values(versions).includes(minimum) && version < minimum ? 'not_negotiated' : 'attempted';
+    } else facts[key] = 'unreported';
   }
   facts.minTlsVersion = Object.entries(versions).find(([key]) => facts[key] === 'accepted')?.[1];
   return facts;
@@ -91,11 +102,11 @@ export function forcedHandshakeVerified(facts) {
   const offered = typeof facts.offeredGroup === 'string' ? facts.offeredGroup.toLowerCase() : '';
   return facts.method === 'forced' && facts.protocol === 'TLSv1.3' && facts.stage === 'Finished' &&
     facts.trusted === true && typeof facts.group === 'string' && offered === facts.group.toLowerCase() &&
-    Object.keys(catalog.hybridGroups).some(name => name.toLowerCase() === offered);
+    isHybridGroup(offered);
 }
 
 export function defaultRequestVerified(facts) {
-  const hybrid = Object.keys(catalog.hybridGroups).some(name => name.toLowerCase() === String(facts.group).toLowerCase());
+  const hybrid = isHybridGroup(facts.group);
   return facts.method === 'default' && facts.stage === 'Finished' && Boolean(groupName(facts.group)) &&
     Object.values(versions).includes(wireVersion(facts.protocol)) && (!hybrid || facts.protocol === 'TLSv1.3') && facts.trusted === true &&
     facts.success === true && Number.isInteger(facts.httpStatus) && facts.httpStatus >= 200 && facts.httpStatus < 400;

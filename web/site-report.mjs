@@ -8,6 +8,8 @@ import { websiteEntrances, upgradeSetup, upgradeSources, upgradeStep } from './w
 import catalog from './standards.mjs';
 import { defaultRequestVerified, forcedHandshakeVerified, legacyLabels } from './tls-observations.mjs';
 import { matchesSiteObservation } from './materials.mjs';
+import { renderSiteVerdict } from './site-verdict.mjs';
+import { collectedEvidence } from './site-collection.mjs';
 
 export const sampleReport = {
   domain: sampleDomain,
@@ -110,6 +112,7 @@ function certificateSummary(identity) {
 
 export function buildSiteReport(report, sample = false) {
   const raw = report.raw || {};
+  const collection = collectedEvidence(report);
   const hostname = string(report.domain)?.toLowerCase() || '';
   const knownProvider = cdnProviders.get(string(report.provider?.id)?.toLowerCase()) ??
     cdnHostSuffixes.find(([suffix]) => hostname.endsWith(suffix))?.[1] ?? null;
@@ -138,6 +141,7 @@ export function buildSiteReport(report, sample = false) {
     field('加密套件', tls.facts.cipher)
   ];
   if (facts.reportedGroup) transport.push(field('探针报告的组名（连接来源待核对）', facts.reportedGroup));
+  if (raw.handshakeSignature) transport.push(field('本次握手签名算法', raw.handshakeSignature));
   const compatibility = [field('最低已观察到的版本', minimum, legacyProtocol ? 'warn' : 'neutral')];
   for (const [key, name] of [['tls10', 'TLS 1.0'], ['tls11', 'TLS 1.1'], ['tls12', 'TLS 1.2'], ['tls13', 'TLS 1.3'], ['rsaStatus', 'TLS 1.2 静态 RSA']]) {
     const status = facts[key], warning = ['tls10', 'tls11', 'rsaStatus'].includes(key) && status === 'accepted';
@@ -219,6 +223,8 @@ export function buildSiteReport(report, sample = false) {
   const steps = trustFailed ? [certStep, ...legacySteps, tlsStep] : [...legacySteps, tlsStep, certStep];
   return {
     domain: report.domain,
+    collection, publicSummary: raw.probeContract === 'ismywebsitepostquantum-v1',
+    publication: report.publication, stale: report.stale === true, imported: report.imported === true,
     ip: string(report.resolvedIp),
     measured: formatTime(report.scannedAt),
     observedAt: report.scannedAt,
@@ -353,14 +359,18 @@ function renderConnectionChecks(model, records) {
     if (previous && Date.parse(previous.options.observedAt) > Date.parse(options.observedAt)) return false;
     records.set(f.method, measurement);
     const verified = f.method === 'forced' ? forcedHandshakeVerified(f) : defaultRequestVerified(f);
-    const result = verified ? (f.method === 'forced' ? '完整握手已核对' : '业务请求已核对') :
+    const result = verified ? (f.method === 'forced' ? '完整握手已核对' : measurement.collector ? 'HTTPS 请求已核对' : '业务请求已核对') :
       f.trusted === false || (f.method === 'default' && (f.success === false || f.httpStatus >= 400)) ? '复测未通过' : '复测证据不足';
     const slot = slots[f.method];
     slot.dataset.tone = verified ? 'good' : 'warn';
-    writeText(slot, message('{0} · {1} · {2} · {3}', result, verbatim(f.group || '—'), verbatim(options.context.client), formatTime(options.observedAt)));
+    const evidence = [f.protocol, f.group, f.httpStatus && 'HTTP ' + f.httpStatus].filter(Boolean).join(' / ');
+    const outcome = measurement.probeOutcome && measurement.probeOutcome !== 'server-hello' ? legacyLabels[measurement.probeOutcome] : null;
+    writeText(slot, message('{0} · {1} · {2} · {3}', outcome || result, verbatim(evidence || '—'), verbatim(options.context.client), formatTime(options.observedAt)));
     return true;
   };
-  section.append(dl, el('p', '后两项使用同域名、同节点的本机记录。每项显示自己的采集时间。', 'report-hint'));
+  section.append(dl, el('p', model.collection ? message('默认客户端用自身的 TLS 设置发起 {0}。可另导入浏览器或业务 SDK 的实测。',
+    verbatim(model.collection.clients.get('default')?.options.context.testCase || 'HTTPS')) :
+    '后两项使用同域名、同节点的本机记录。每项显示自己的采集时间。', 'report-hint'));
   const importButton = el('button', '导入本机复测记录', 'quiet-action');
   importButton.type = 'button';
   importButton.dataset.panel = 'client-dialog';
@@ -491,9 +501,10 @@ function renderUpgrade(model, saveHost, retry, checks) {
 
 export function renderSiteReport(host, model, { shareUrl, saveRecords, checkOrigin, retry, clientRecords = new Map() }) {
   const header = el('header', null, 'report-head');
+  const verdict = el('section', null, 'site-verdict');
   const meta = el('div', null, 'report-meta');
   meta.append(
-    el('span', model.sample ? '演示数据' : '公网探针', 'source-badge'),
+    el('span', model.sample ? '演示数据' : model.imported ? '导入的实测记录' : model.collection ? '站点逐项实测' : '公网探针', 'source-badge'),
     el('strong', model.domain)
   );
   if (model.cdnProvider) meta.append(el('span', message(model.edgeHint ? '疑似 CDN 入口 · {0}' : 'CDN 入口 · {0}', model.cdnProvider), 'source-badge'));
@@ -508,11 +519,21 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, checkOrig
       .join('  ·  ');
   header.append(
     meta,
-    el('h2', (locale) =>
-      model.headlineParts.map((x) => translate(x, locale)).join(locale === 'en' ? '. ' : '，')
-    ),
+    verdict,
     el('p', detail, 'network-meta')
   );
+  if (model.collection) {
+    const scope = el('p', message('已记录 {0} / {1} 项探测，每项均针对上述节点。', model.collection.count, model.collection.total), 'report-hint');
+    if (model.publication) {
+      const link = el('a', '查看逐项原始记录');
+      link.href = model.publication;
+      link.target = '_blank';
+      link.rel = 'noreferrer';
+      scope.append(' ', link);
+    }
+    header.append(scope);
+  }
+  if (model.stale) header.append(el('p', '当前探针无法返回新报告。页面显示上次保存的采集时间和结果。', 'report-hint'));
   const toolbar = el('div', null, 'report-tools');
   const share = el('button', model.sample ? '复制示例链接' : '复制最新报告链接', 'quiet-action'),
     print = el('button', '打印 / 存为 PDF', 'quiet-action');
@@ -537,11 +558,12 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, checkOrig
   };
   print.onclick = () => window.print();
   toolbar.append(share, print, feedback, fallback);
+  share.hidden = model.imported;
   header.append(
     toolbar,
     el(
       'p',
-      model.sample
+      model.imported ? '这份导入记录只在当前页面显示。可打印或保存到项目报告。' : model.sample
         ? '这份示例使用固定数据，可随链接反复查看。'
         : '链接显示最近一次采集。可将本次结果存为 PDF，或保存到项目报告比较前后变化。',
       'report-hint'
@@ -608,7 +630,14 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, checkOrig
   end.append(standards);
   const commands = siteRetestCommands(model);
   const checks = renderConnectionChecks(model, clientRecords);
-  const compatibility = evidenceSection('协议兼容性', '逐项记录接受和明确拒绝。连接重置、提前关闭或原因不明时仍需复测。', model.compatibility, false);
+  const compatibility = evidenceSection('协议版本与停用项', 'TLS 1.0 和 1.1 应停用。探测这两项是为了发现仍接受旧协议的入口。TLS 1.3 单独记录本次协商结果。', model.compatibility, false);
+  if (model.publicSummary) {
+    compatibility.append(el('p', '公网接口尝试了各版本，只公开最低版本和静态 RSA 汇总。站点维护者可以导入逐项记录。', 'report-hint'));
+    const importRecord = el('button', '导入站方逐项记录', 'quiet-action');
+    importRecord.type = 'button';
+    importRecord.dataset.panel = 'client-dialog';
+    compatibility.append(importRecord);
+  }
   const verification = el('div', null, 'metric-grid');
   verification.append(checks.section);
   if (!model.sample && commands[0]) {
@@ -627,7 +656,29 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, checkOrig
   const confirmed = selectedEntrance?.domain === model.domain && selectedEntrance.ip === model.ip;
   if (model.sample || (confirmed && model.steps.length)) setup = managed();
   else setup = renderOriginCheck(model, saveHost, checkOrigin, retry, model.steps.length ? confirm : null);
+  const show = section => {
+    section.tabIndex = -1;
+    section.focus({ preventScroll: true });
+    section.scrollIntoView({ block: 'start' });
+  };
+  const follow = {
+    identity: ['查看证书证据', () => show(columns.lastChild)],
+    compatibility: ['查看旧协议与套件', () => show(compatibility)],
+    connection: ['查看混合密钥组验证', () => show(checks.section)],
+    forced: ['查看本机复测命令', () => {
+      const detail = verification.querySelector('.connection-retest');
+      if (detail) detail.open = true;
+      show(detail || host.querySelector('.upgrade-retests .upgrade-command') || checks.section);
+    }],
+    default: ['导入本机复测记录', () => checks.section.querySelector('button[data-panel]').click()]
+  };
+  const updateVerdict = () => renderSiteVerdict(verdict, model, clientRecords, follow);
+  updateVerdict();
   host.replaceChildren(header, verification, columns, setup, chain, end);
   saveRecords(saveHost);
-  return checks.update;
+  return measurement => {
+    if (!checks.update(measurement)) return false;
+    updateVerdict();
+    return true;
+  };
 }

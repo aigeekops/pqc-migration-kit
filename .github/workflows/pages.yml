@@ -48,6 +48,16 @@ jobs:
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
           cp "$RUNNER_TEMP/standards-status.json" web/standards-status.json
+      - name: Measure HTTPS on the published Pages host
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          PQC_SITE: ${{ vars.PQC_SITE }}
+        run: |
+          mkdir -p web/measurements
+          docker run --rm -e GITHUB_REPOSITORY -e PQC_SITE -v "$PWD:/work" -w /work alpine:3.23 sh -ec '
+            apk add --no-cache python3 openssl ca-certificates
+            python3 -B scripts/collect_site.py --site "$PQC_SITE" --output web/measurements/site.json
+          '
       - name: Configure public TLS measurements
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:

@@ -1,3 +1,5 @@
+import { collectedEvidence } from './site-collection.mjs';
+
 export function publicProbeUrl(value) {
   if (value == null || value === '') return null;
   let url;
@@ -13,7 +15,7 @@ export function publicProbeUrl(value) {
   return url;
 }
 
-export async function websiteProbeRequest(domain, signal) {
+async function settings(signal) {
   const config = new URL('./probe-config.json', import.meta.url);
   const options = { signal, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-cache' };
   let response;
@@ -22,15 +24,56 @@ export async function websiteProbeRequest(domain, signal) {
   } catch {
     throw new Error('暂时无法读取网站的探针配置，请稍后重试。');
   }
-  let value = null;
   if (response.ok) {
-    try { value = (await response.json()).tlsProbeUrl; }
+    try { return await response.json(); }
     catch { throw new Error('网站的探针配置格式有误，请联系站点维护者。'); }
   } else if (response.status !== 404) {
     throw new Error('无法读取网站的探针配置，请联系站点维护者。');
   }
-  const url = publicProbeUrl(value);
+  return {};
+}
+
+function publicRequest(domain, config) {
+  const url = publicProbeUrl(config.tlsProbeUrl);
   if (!url) throw new Error('本站尚未配置公网 TLS 探针。可先试用本页样例，或导入自己的材料。');
   url.searchParams.set('domain', domain);
   return url;
+}
+
+export async function websiteProbeRequest(domain, signal) {
+  return publicRequest(domain, await settings(signal));
+}
+
+export async function websiteReport(domain, signal, read, time = Date.now()) {
+  const config = await settings(signal);
+  let archived;
+  if (config.measuredDomain === domain) {
+    try {
+      const url = new URL('./measurements/site.json', import.meta.url);
+      const report = await read(url, signal, 'no-cache');
+      const age = time - Date.parse(report.scannedAt);
+      if (report.domain === domain && collectedEvidence(report) && age >= -60000) {
+        report.publication = url.href;
+        if (age <= 36 * 3600000) return report;
+        archived = report;
+      }
+    } catch (error) { if (signal.aborted) throw error; }
+  }
+  try {
+    const url = publicRequest(domain, config);
+    const report = await read(url, signal, 'no-cache');
+    if (report?.domain?.toLowerCase() !== domain || !report.raw ||
+        typeof report.raw !== 'object' || Array.isArray(report.raw)) throw new Error('探针未取得对应域名的报告。');
+    delete report.imported;
+    delete report.publication;
+    delete report.stale;
+    if (url.origin === 'https://ismywebsitepostquantum.vercel.app' && url.pathname === '/api/v1/check') {
+      report.raw.probeContract = 'ismywebsitepostquantum-v1';
+    }
+    return report;
+  } catch (error) {
+    if (!archived || signal.aborted) throw error;
+    archived.stale = true;
+    return archived;
+  }
 }
