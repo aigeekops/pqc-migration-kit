@@ -42,6 +42,13 @@ const firstProjectRules = {
 // Append a release with only the rules it changes. Earlier entries remain replayable.
 export const releases = [
   {
+    version: '0.7.0', date: '2026-12-07', title: '点击检查时的默认 HTTPS 请求',
+    note: '已接入的域名在点击时访问首页，显示同一响应的协议、密钥组和 HTTP 状态。无法测量时给出原因，其他探针记录保留各自的采集时间。',
+    entries: { https: { ...firstProjectRules.https, revision: 4,
+      change: '单独记录首页请求的 TLS 握手和 HTTP 状态。',
+      impact: '已有客户端业务验收记录沿用原判定。首页响应仅用于证明本次 HTTPS 请求。' } }
+  },
+  {
     version: '0.6.0', date: '2026-12-07',
     title: '逐项握手实测与风险清单',
     note: '站点可发布同一节点的协议、限定组和默认 HTTPS 请求实测。报告优先显示风险和下一步。'
@@ -209,7 +216,7 @@ export const labels = {
   stage: '握手阶段',
   method: '测量方式',
   trusted: '域名及证书链通过',
-  httpStatus: '业务响应码',
+  httpStatus: 'HTTP 状态',
   success: '预期业务结果已核对',
   leaf: '取得证书',
   key: '公钥算法',
@@ -233,6 +240,7 @@ export const labels = {
 };
 const fields = {
   https: {
+    homepage: ['group', 'protocol', 'stage', 'cipher', 'trusted', 'httpStatus'],
     endpoint: ['group', 'protocol', 'stage', 'method', 'cipher', 'groupSource', 'reportedGroup', 'minTlsVersion',
       'tls10', 'tls11', 'tls12', 'tls13', 'rsaStatus', 'rsaCipher', 'edgeProvider', 'edgeEvidence'],
     client: ['group', 'protocol', 'stage', 'method', 'trusted', 'httpStatus', 'success', 'offeredGroup']
@@ -420,6 +428,9 @@ export function validateRecord(item) {
       Object.entries(facts).every(([key, val]) => val === item.facts[key]),
     '报告包含未支持的证据字段或值。'
   );
+  if (item.area === 'https' && facts.kind === 'homepage') {
+    ensure(item.revision >= 4, '首页请求记录需要规则第 4 版。');
+  }
   if (item.area === 'https' && facts.kind === 'endpoint' && item.revision >= 3) {
     ensure(facts.rsaStatus === 'accepted' ? staticRsaCipher(facts.rsaCipher) : !facts.rsaCipher,
       '静态 RSA 的接受记录须保存实际返回的 RSA 套件。');
@@ -503,6 +514,13 @@ export function evaluate(record, revision = rules[record.area].revision) {
   const f = record.facts;
   switch (record.area) {
     case 'https': {
+      if (f.kind === 'homepage') {
+        if (f.stage !== 'Finished' || f.trusted !== true || !f.group || !f.httpStatus)
+          return decision('missing', '首页请求记录不完整', '重新检查该域名，查看缺失字段的原因。');
+        if (hybrid(f.group) && f.protocol === 'TLSv1.3')
+          return decision('observed', '首页 HTTPS 请求已使用标准混合组', '另用业务客户端核对预期业务响应。');
+        return decision('observed', '已取得首页请求的协议、密钥组和 HTTP 状态', '核对该组的登记信息和项目采用的标准。');
+      }
       if (revision >= 3 && f.kind === 'endpoint' && hasLegacyExposure(f))
         return decision('action', '观察到旧协议或静态 RSA 被接受', '在相同入口复测，逐项比较版本、拒绝原因和实际选中的 RSA 套件。');
       if (f.kind === 'client' && f.trusted === false)

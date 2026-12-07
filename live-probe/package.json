@@ -1,0 +1,12 @@
+{
+  "name": "pqc-migration-kit-https",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "ipaddr.js": "2.2.0"
+  },
+  "devDependencies": {
+    "wrangler": "4.169.1"
+  }
+}

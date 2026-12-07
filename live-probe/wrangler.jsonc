@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "pqc-migration-kit-https",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-06",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "build": { "command": "node build.mjs" },
+  "ratelimits": [
+    { "name": "VISITOR_LIMIT", "namespace_id": "56301", "simple": { "limit": 8, "period": 60 } }
+  ],
+  "vars": {
+    "APP_ORIGIN": "https://aigeekops.github.io",
+    "SITE_HOST": "aigeekops.github.io"
+  },
+  "observability": { "enabled": true, "head_sampling_rate": 0.1 }
+}

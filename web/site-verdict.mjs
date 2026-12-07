@@ -2,12 +2,14 @@ import { message, verbatim } from './i18n.mjs';
 import { matchesSiteObservation } from './materials.mjs';
 import { element as el } from './result-view.mjs';
 import { defaultRequestVerified, forcedHandshakeVerified, isHybridGroup, staticRsaCipher } from './tls-observations.mjs';
+import { liveReasons } from './live-https.mjs';
 
 const states = {
   risk: ['需处理', '本次检查发现安全风险', '!'],
   failed: ['未通过', '客户端业务复测未通过', '!'],
   pending: ['待验证', '还缺少判断风险所需的证据', '○'],
   plan: ['待迁移', '后量子迁移仍有待办', '→'],
+  unavailable: ['缺少观测', '可用记录不足以判断风险', '—'],
   ok: ['已核对', '已核对的项目未见风险', '✓']
 };
 const priority = Object.keys(states);
@@ -103,18 +105,35 @@ function observedProtocol({ protocol, method, stage }) {
   return message('本次探测观察到 {0}', version);
 }
 
+function liveCheck(live) {
+  if (live.error === 'certificate') return item('live', 'risk', '默认客户端的证书校验失败', liveReasons.certificate);
+  if (live.error) return item('live', 'unavailable', '未取得本次默认 HTTPS 请求', liveReasons[live.error]);
+  if (live.httpReason) return item('live', 'unavailable', '握手已完成，未取得首页 HTTP 状态', liveReasons[live.httpReason]);
+  if (!live.group) return item('live', 'unavailable', message('首页返回 {0}，协商密钥组不可用', verbatim('HTTP ' + live.httpStatus)),
+    liveReasons[live.tlsReason || 'no_group']);
+  const finding = message('默认 HTTPS 请求使用 {0}，返回 {1}', verbatim(live.group), verbatim('HTTP ' + live.httpStatus));
+  if (/^(X25519|X448|(?:P-|CurveP)(256|384|521)|secp\d+r1)$/i.test(live.group))
+    return item('live', 'plan', finding, '在测试入口启用标准混合密钥组，用受支持的客户端验证。');
+  if (live.protocol === 'TLS 1.3' && isHybridGroup(live.group)) return item('live', 'ok', finding);
+  return item('live', 'pending', finding, '核对该组的登记信息和项目采用的标准。');
+}
+
 export function siteVerdict(model, records = new Map()) {
   const f = model.tls.facts;
   const owner = model.domain?.toLowerCase().endsWith('.github.io') ? 'GitHub Pages 支持团队' :
     model.cdnProvider && !model.edgeHint ? message('{0} 入口维护方', verbatim(model.cdnProvider)) : '公网入口维护方';
-  const clients = ['forced', 'default'].map(method => {
+  const clients = ['forced', 'default'].flatMap(method => {
     const record = records.get(method);
     const matches = record?.facts.method === method && matchesSiteObservation(model, record);
-    return clientCheck(method, matches ? record : null);
+    if (model.live && (!matches || (method === 'default' && record.collector))) return [];
+    return [clientCheck(method, matches ? record : null)];
   });
-  const checks = [...certificateChecks(model.identity), ...legacyChecks(f, owner), ...clients, publicGroupCheck(model.tls)];
+  const supplement = model.supplementError ? [] : [...certificateChecks(model.identity), ...legacyChecks(f, owner)];
+  const checks = [...supplement, ...clients, model.live ? liveCheck(model.live) : publicGroupCheck(model.tls)];
   checks.sort((a, b) => priority.indexOf(a.state) - priority.indexOf(b.state));
-  return { checks, state: checks[0].state, protocol: observedProtocol(f) };
+  const protocol = model.live ? (model.live.protocol ? message('本次 HTTPS 请求使用 {0}', verbatim(model.live.protocol)) :
+    f.protocol ? message('补充探针记录 {0}', verbatim(f.protocol)) : '本次探测未取得协议版本') : observedProtocol(f);
+  return { checks, state: checks[0].state, protocol };
 }
 
 export function renderSiteVerdict(host, model, records, follow) {

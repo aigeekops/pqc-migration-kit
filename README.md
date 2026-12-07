@@ -45,12 +45,16 @@ python3 -B scripts/preview.py --port 8000
 
 打开 [本地预览](http://127.0.0.1:8000/?lang=zh)。如需在本地查询真实域名，设置 `TLS_PROBE_URL`，再运行 `node scripts/configure-probe.mjs`。探针须提供接受 `domain` 查询参数的 HTTPS JSON 接口，跨域时允许站点来源。 [接入样例](test/evidence.test.mjs) · [架构](ARCHITECTURE.md) · [贡献指南](CONTRIBUTING.md)
 
-Pages 发布时会对本仓库的站点采集八项证据。采集器固定一个公网 IP，分别测试四个 TLS 版本、TLS 1.2 静态 RSA、限定混合组、默认 HTTPS 请求及证书链。报告附原始 JSON 和采集时间。部署和每日刷新都会更新记录。其他域名沿用配置的公网接口。
+点击“检查网站”后，已接入实时探针的域名会收到一次新的 `GET /`。探针使用 Go 标准库的默认密钥组，校验域名和证书链，从同一条连接读取 TLS 版本、协商密钥组及首个最终 HTTP 状态。遇到重定向时保留首跳，收到 404 也照实显示。其他域名显示公网接口已有的记录，以及此次未能实测的原因。
+
+Pages 另在部署和每日刷新时对自有站点采集八项证据。采集器固定一个公网 IP，分别测试四个 TLS 版本、TLS 1.2 静态 RSA、限定混合组、默认 HTTPS 请求及证书链。报告附各项采集时间和原始 JSON。
 
 自管域名可在 `/.well-known/pqc-migration-kit.json` 发布 `{"repository":"OWNER/REPO"}`，再将仓库变量 `PQC_SITE` 设为该域名。也可用 Python 3 和 OpenSSL 3.5+ 在本机采集，随后在网站的“导入本机复测记录”中选择输出文件。采集器默认检查仓库对应的 Pages 域名。
 
 ```sh
 GITHUB_REPOSITORY=OWNER/REPO python3 scripts/collect_site.py --site www.example.org --output site.json
 ```
+
+要为自己的站点启用点击实测，在 `live-probe/wrangler.jsonc` 设置唯一受测域名 `SITE_HOST` 和页面来源 `APP_ORIGIN`。使用 Node.js 24 和 Go 1.27，在 `live-probe/` 运行 `npm ci` 和 `npx wrangler deploy`，将 Worker 的 HTTPS `/check` 地址写入 Pages 仓库变量 `PQC_LIVE_URL` 后重新部署页面。页面只对已完成站点核验的 `PQC_SITE` 使用该接口。
 
 [Apache License 2.0](LICENSE)

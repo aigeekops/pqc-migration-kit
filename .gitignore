@@ -2,6 +2,8 @@
 __pycache__/
 *.py[cod]
 node_modules/
+.wrangler/
+/live-probe/build/
 *.rendering.mp4
 
 /web/probe-config.json

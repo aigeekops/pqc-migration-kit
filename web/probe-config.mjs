@@ -1,4 +1,5 @@
 import { collectedEvidence } from './site-collection.mjs';
+import { readLiveHttps } from './live-https.mjs';
 
 export function publicProbeUrl(value) {
   if (value == null || value === '') return null;
@@ -46,6 +47,10 @@ export async function websiteProbeRequest(domain, signal) {
 
 export async function websiteReport(domain, signal, read, time = Date.now()) {
   const config = await settings(signal);
+  return readSupplement(domain, signal, read, config, time);
+}
+
+async function readSupplement(domain, signal, read, config, time) {
   let archived;
   if (config.measuredDomain === domain) {
     try {
@@ -76,4 +81,22 @@ export async function websiteReport(domain, signal, read, time = Date.now()) {
     archived.stale = true;
     return archived;
   }
+}
+
+export async function checkWebsite(domain, signal, read) {
+  const config = await settings(signal);
+  const enrolled = domain === config.measuredDomain;
+  let measured = { error: enrolled ? 'not_configured' : 'not_enrolled' };
+  if (enrolled) {
+    try {
+      const endpoint = publicProbeUrl(config.liveProbeUrl);
+      if (endpoint) measured = readLiveHttps(domain, endpoint, signal);
+    } catch { /* Keep the supplemental result when the live endpoint is misconfigured. */ }
+  }
+  const deadline = AbortSignal.timeout(16000);
+  const supplement = readSupplement(domain, AbortSignal.any([signal, deadline]), read, config, Date.now())
+    .catch(error => ({ domain, raw: {}, chain: [], supplementError: deadline.aborted ? '查询超时，请重试。' : error.message }));
+  const [report, live] = await Promise.all([supplement, measured]);
+  signal.throwIfAborted();
+  return { ...report, live };
 }

@@ -1,5 +1,5 @@
 import { writeAttribute, writeText } from './language-ui.mjs';
-import { websiteReport } from './probe-config.mjs';
+import { checkWebsite } from './probe-config.mjs';
 import { importedSiteReport } from './site-collection.mjs';
 import { language, translate, verbatim } from './i18n.mjs';
 import { copyControl, element, taskSummary } from './result-view.mjs';
@@ -157,7 +157,7 @@ function siteError(text) {
 }
 function showWebsite(report, sample) {
   const model = buildSiteReport(report, sample);
-  const items = [
+  const items = report.supplementError ? [] : [
     ['https', model.tls.facts, websiteScope(report.domain, report, 'https')],
     ['identity', model.identity.facts, websiteScope(report.domain, report, 'identity')]
   ];
@@ -171,6 +171,13 @@ function showWebsite(report, sample) {
     if (!saved || Date.parse(saved.options.observedAt) < Date.parse(record.options.observedAt)) siteClientRecords.set(method, record);
     items.push(['https', record.facts, record.options]);
   }
+  const live = model.live;
+  if (live?.protocol) {
+    const scope = websiteScope(model.domain, { resolvedIp: live.ip, scannedAt: live.observedAt,
+      raw: { probeMethod: live.client + ' GET /' } }, 'https');
+    items.push(['https', { kind: 'homepage', stage: 'Finished', trusted: true, protocol: live.protocol.replace('TLS ', 'TLSv'),
+      group: live.group, cipher: live.cipher, httpStatus: live.httpStatus }, scope]);
+  }
   updateClientCheck = renderSiteReport(host, model, {
     clientRecords: siteClientRecords,
     shareUrl: () => reportUrl(report.domain,undefined,language).href,
@@ -181,7 +188,7 @@ function showWebsite(report, sample) {
       input.select();
     },
     retry: sample ? null : () => queryWebsite(report.domain),
-    saveRecords: controls => void saveSiteObservations(controls, items)
+    saveRecords: controls => { if (items.length) void saveSiteObservations(controls, items); }
   });
   host.removeAttribute('aria-busy');
   siteContext('');
@@ -206,10 +213,10 @@ function queryWebsite(domain) {
   $('site-context').classList.add('sr-status');
   const loading = element('div', null, 'measurement-loading');
   loading.setAttribute('aria-hidden', 'true');
-  loading.append(element('strong', verbatim(domain)), element('p', '正在读取握手、协议和证书记录…'));
+  loading.append(element('strong', verbatim(domain)), element('p', '正在核对实时 HTTPS 请求和公网探针记录…'));
   host.append(loading);
   return run('site', async signal => {
-    const report = await websiteReport(domain, signal, readJson);
+    const report = await checkWebsite(domain, signal, readJson);
     return () => showWebsite(report, false);
   }, text => siteError(domain + ' · ' + text));
 }

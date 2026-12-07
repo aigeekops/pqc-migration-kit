@@ -10,6 +10,7 @@ import { defaultRequestVerified, forcedHandshakeVerified, legacyLabels } from '.
 import { matchesSiteObservation } from './materials.mjs';
 import { renderSiteVerdict } from './site-verdict.mjs';
 import { collectedEvidence } from './site-collection.mjs';
+import { liveReasons } from './live-https.mjs';
 
 export const sampleReport = {
   domain: sampleDomain,
@@ -223,6 +224,7 @@ export function buildSiteReport(report, sample = false) {
   const steps = trustFailed ? [certStep, ...legacySteps, tlsStep] : [...legacySteps, tlsStep, certStep];
   return {
     domain: report.domain,
+    live: report.live, supplementError: report.supplementError,
     collection, publicSummary: raw.probeContract === 'ismywebsitepostquantum-v1',
     publication: report.publication, stale: report.stale === true, imported: report.imported === true,
     ip: string(report.resolvedIp),
@@ -349,10 +351,12 @@ function renderConnectionChecks(model, records) {
   const facts = model.tls.facts;
   const observed = facts.stage === 'HelloRetryRequest' ? model.transportNote :
     facts.group ? message('{0} · {1}', verbatim(facts.group), /fallback/.test(facts.method || '') ? '回退探测' : '主连接 ServerHello') :
-    facts.reportedGroup ? message('待核对（接口报告 {0}，未标明连接来源）', verbatim(facts.reportedGroup)) : '待补主连接选组证据';
-  line('公网探针本次选组', observed);
-  slots.forced = line('只提供目标混合组的完整握手', '待导入限定组握手记录');
-  slots.default = line('默认客户端的实际请求', '待导入默认客户端请求记录');
+    facts.reportedGroup ? message(model.live ? '接口报告 {0}，未注明所属连接' : '待核对（接口报告 {0}，未标明连接来源）',
+      verbatim(facts.reportedGroup)) : model.live ? '未返回选组记录' : '待补主连接选组证据';
+  line(model.live ? '补充探针记录的选组' : '公网探针本次选组', observed);
+  slots.forced = line('只提供目标混合组的完整握手', model.live ?
+    '默认请求允许客户端提供多种组，当前没有单独限定混合组的完成记录。' : '待导入限定组握手记录');
+  slots.default = line(model.live ? '其他客户端请求记录' : '默认客户端的实际请求', model.live ? '没有另外导入的客户端请求。' : '待导入默认客户端请求记录');
   const update = measurement => {
     if (!matchesSiteObservation(model, measurement)) return false;
     const { facts: f, options } = measurement, previous = records.get(f.method);
@@ -368,7 +372,7 @@ function renderConnectionChecks(model, records) {
     writeText(slot, message('{0} · {1} · {2} · {3}', outcome || result, verbatim(evidence || '—'), verbatim(options.context.client), formatTime(options.observedAt)));
     return true;
   };
-  section.append(dl, el('p', model.collection ? message('默认客户端用自身的 TLS 设置发起 {0}。可另导入浏览器或业务 SDK 的实测。',
+  section.append(dl, el('p', model.live ? '本节显示补充采集或导入的记录。各条记录保留自己的节点和时间。' : model.collection ? message('默认客户端用自身的 TLS 设置发起 {0}。可另导入浏览器或业务 SDK 的实测。',
     verbatim(model.collection.clients.get('default')?.options.context.testCase || 'HTTPS')) :
     '后两项使用同域名、同节点的本机记录。每项显示自己的采集时间。', 'report-hint'));
   const importButton = el('button', '导入本机复测记录', 'quiet-action');
@@ -499,12 +503,42 @@ function renderUpgrade(model, saveHost, retry, checks) {
   return section;
 }
 
+function liveSection(model) {
+  const live = model.live;
+  const section = el('section', null, 'live-https');
+  section.append(el('h3', '本次默认 HTTPS 请求'));
+  const noRequest = ['not_enrolled', 'not_configured'].includes(live.error);
+  const missing = noRequest ? '未实测' : '未取得';
+  const fields = el('dl');
+  for (const [label, value] of [['协商协议', live.protocol], ['协商密钥组', live.group],
+    ['HTTP 状态', live.httpStatus && 'HTTP ' + live.httpStatus]]) {
+    const cell = el('div');
+    cell.append(el('dt', label), el('dd', value ? verbatim(value) : missing));
+    fields.append(cell);
+  }
+  section.append(fields);
+  if (live.observedAt) {
+    const details = [live.client, 'GET /', live.ip, live.httpVersion].filter(Boolean).join(' · ');
+    section.append(el('p', message('{0} · {1}', verbatim(details), formatTime(live.observedAt)), 'live-meta'));
+  }
+  for (const code of [live.error, live.tlsReason, live.httpReason].filter(Boolean)) {
+    section.append(el('p', liveReasons[code], 'live-explanation'));
+  }
+  if (live.error && model.publicSummary && model.tls.facts.reportedGroup) {
+    section.append(el('p', message('公开探针在 {0} 报告 {1}，未标明组名所属连接，也未提供对应 HTTP 状态。',
+      model.measured, verbatim(model.tls.facts.reportedGroup)), 'live-meta'));
+  }
+  if (live.httpStatus >= 300 && live.httpStatus < 400) section.append(el('p', '首页返回重定向，显示首个响应。', 'live-explanation'));
+  if (live.httpStatus === 404) section.append(el('p', 'TLS 握手已完成。服务器在根路径 / 没有找到网页。', 'live-explanation'));
+  return section;
+}
+
 export function renderSiteReport(host, model, { shareUrl, saveRecords, checkOrigin, retry, clientRecords = new Map() }) {
   const header = el('header', null, 'report-head');
   const verdict = el('section', null, 'site-verdict');
   const meta = el('div', null, 'report-meta');
   meta.append(
-    el('span', model.sample ? '演示数据' : model.imported ? '导入的实测记录' : model.collection ? '站点逐项实测' : '公网探针', 'source-badge'),
+    el('span', model.sample ? '演示数据' : model.imported ? '导入的实测记录' : model.live ? '网站检查' : model.collection ? '站点逐项实测' : '公网探针', 'source-badge'),
     el('strong', model.domain)
   );
   if (model.cdnProvider) meta.append(el('span', message(model.edgeHint ? '疑似 CDN 入口 · {0}' : 'CDN 入口 · {0}', model.cdnProvider), 'source-badge'));
@@ -517,11 +551,12 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, checkOrig
     ]
       .filter(Boolean)
       .join('  ·  ');
-  header.append(
-    meta,
-    verdict,
-    el('p', detail, 'network-meta')
-  );
+  header.append(meta);
+  const liveBlock = model.live && liveSection(model);
+  if (liveBlock) header.append(liveBlock);
+  header.append(verdict);
+  if (model.supplementError) header.append(el('p', message('公网补充记录不可用。{0}', model.supplementError), 'report-hint'));
+  else header.append(el('p', model.live ? message('补充探针记录 · {0}', detail) : detail, 'network-meta'));
   if (model.collection) {
     const scope = el('p', message('已记录 {0} / {1} 项探测，每项均针对上述节点。', model.collection.count, model.collection.total), 'report-hint');
     if (model.publication) {
@@ -535,7 +570,7 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, checkOrig
   }
   if (model.stale) header.append(el('p', '当前探针无法返回新报告。页面显示上次保存的采集时间和结果。', 'report-hint'));
   const toolbar = el('div', null, 'report-tools');
-  const share = el('button', model.sample ? '复制示例链接' : '复制最新报告链接', 'quiet-action'),
+  const share = el('button', model.sample ? '复制示例链接' : model.live ? '复制检查链接' : '复制最新报告链接', 'quiet-action'),
     print = el('button', '打印 / 存为 PDF', 'quiet-action');
   const feedback = el('span', '', 'feedback');
   feedback.setAttribute('role', 'status');
@@ -565,7 +600,7 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, checkOrig
       'p',
       model.imported ? '这份导入记录只在当前页面显示。可打印或保存到项目报告。' : model.sample
         ? '这份示例使用固定数据，可随链接反复查看。'
-        : '链接显示最近一次采集。可将本次结果存为 PDF，或保存到项目报告比较前后变化。',
+        : model.live ? '打开链接会重新检查该域名。可打印或保存本次结果。' : '链接显示最近一次采集。可将本次结果存为 PDF，或保存到项目报告比较前后变化。',
       'report-hint'
     )
   );
@@ -662,6 +697,7 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, checkOrig
     section.scrollIntoView({ block: 'start' });
   };
   const follow = {
+    live: ['查看本次 HTTPS 请求', () => show(liveBlock)],
     identity: ['查看证书证据', () => show(columns.lastChild)],
     compatibility: ['查看旧协议与套件', () => show(compatibility)],
     connection: ['查看混合密钥组验证', () => show(checks.section)],
@@ -674,7 +710,14 @@ export function renderSiteReport(host, model, { shareUrl, saveRecords, checkOrig
   };
   const updateVerdict = () => renderSiteVerdict(verdict, model, clientRecords, follow);
   updateVerdict();
-  host.replaceChildren(header, verification, columns, setup, chain, end);
+  if (model.supplementError) {
+    if (retry) {
+      const again = el('button', '重新检查公网入口', 'quiet-action');
+      again.onclick = retry;
+      toolbar.append(again);
+    }
+    host.replaceChildren(header, saveHost, end);
+  } else host.replaceChildren(header, verification, columns, setup, chain, end);
   saveRecords(saveHost);
   return measurement => {
     if (!checks.update(measurement)) return false;

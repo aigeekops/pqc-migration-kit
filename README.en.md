@@ -45,12 +45,16 @@ python3 -B scripts/preview.py --port 8000
 
 Open the [local preview](http://127.0.0.1:8000/?lang=en). To check live hostnames from the preview, set `TLS_PROBE_URL` and run `node scripts/configure-probe.mjs`. The probe must expose an HTTPS JSON endpoint with a `domain` query parameter and allow the preview site’s origin when hosted elsewhere. [Probe examples](test/evidence.test.mjs) · [Architecture (Chinese)](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.en.md)
 
-Each Pages deployment collects eight observations on a single IP for the publishing repository's site. The collector tests four TLS versions, static RSA on TLS 1.2, a hybrid-only handshake, a default HTTPS request, and certificate trust. The report includes the timestamp and the original JSON. Deployments and the existing daily refresh update the record.
+Checking an enrolled site starts a fresh `GET /`. A Go TLS client uses its default groups, verifies the hostname and certificate chain, and reads the negotiated TLS version, group and first final HTTP status on that connection. It preserves redirects and error statuses such as 404. For other domains the page shows available public probe observations and explains why a fresh request was unavailable.
+
+Pages also collects eight observations on one IP for the repository's site during deployments and daily refreshes. The collector tests four TLS versions, static RSA on TLS 1.2, a hybrid-only handshake, a default HTTPS request, and certificate trust. The report includes individual timestamps and the original JSON.
 
 To collect evidence for a custom domain, publish `{"repository":"OWNER/REPO"}` at `/.well-known/pqc-migration-kit.json` on that domain and set the repository variable `PQC_SITE` to its hostname. For a local run, use Python 3 and OpenSSL 3.5+, then choose the output file in the website's client record dialog.
 
 ```sh
 GITHUB_REPOSITORY=OWNER/REPO python3 scripts/collect_site.py --site www.example.org --output site.json
 ```
+
+For on-demand checks of your own site, set the single target `SITE_HOST` and frontend origin `APP_ORIGIN` in `live-probe/wrangler.jsonc`. With Node.js 24 and Go 1.27 installed, run `npm ci` and `npx wrangler deploy` in `live-probe/`. Set the Pages repository variable `PQC_LIVE_URL` to the Worker's HTTPS `/check` endpoint and redeploy Pages. Only the ownership-verified `PQC_SITE` uses that endpoint.
 
 [Apache License 2.0](LICENSE)

@@ -8,6 +8,9 @@ try {
     const record = JSON.parse(await readFile(new URL('../web/measurements/site.json', import.meta.url), 'utf8'));
     if (record.collection?.schema !== 1 || !record.domain) throw new Error('Invalid published HTTPS measurement');
     config.measuredDomain = record.domain;
+    const projectSite = record.domain === 'aigeekops.github.io' && record.collection.repository === 'aigeekops/pqc-migration-kit';
+    const liveUrl = process.env.PQC_LIVE_URL || (projectSite ? 'https://pqc-migration-kit-https.2022lightking.workers.dev/check' : null);
+    config.liveProbeUrl = publicProbeUrl(liveUrl)?.href ?? null;
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
